@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="DataAgent Desktop — Natural Language Database Query Application" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <!-- Prevent text selection on UI chrome (desktop native feel) -->
+    <style>
+      body {
+        -webkit-user-select: none;
+        user-select: none;
+        overflow: hidden;
+      }
+      .selectable {
+        -webkit-user-select: text;
+        user-select: text;
+      }
+    </style>
+    <title>DataAgent Desktop</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -27,6 +27,56 @@ go.work.sum
 # env file
 .env
 
+# Node.js / Frontend
+node_modules/
+dist/
+build/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Wails
+build/bin/
+frontend/dist/
+frontend/node_modules/
+
+# OS
+.DS_Store
+Thumbs.db
+
 # Editor/IDE
-# .idea/
-# .vscode/
+.idea/
+.vscode/
+*.swp
+*.tmp
+
+# ====================
+# Ignore local .specify files that may interfere with collaboration
+# ====================
+
+# Ignore local git extensions and custom commands
+.specify/extensions/
+
+# Ignore local helper scripts (bash/powershell)
+.specify/scripts/
+
+# Ignore local configuration files that may contain machine‑specific paths
+.specify/init-options.json
+.specify/integration.json
+
+# Optional: ignore personal workflow customizations (uncomment if needed)
+# .specify/workflows/
+
+# ====================
+# But keep files that must be shared with the team
+# ====================
+#! .specify/memory/
+#! .specify/memory/constitution.md
+#! .specify/templates/
+#! .specify/templates/*.md
+#! .specify/integrations/
+#! .specify/integrations/*.json
+# Uncomment the following lines if the team shares workflows
+# ! .specify/workflows/
+# ! .specify/workflows/**/*.yml

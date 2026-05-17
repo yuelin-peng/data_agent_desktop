@@ -20,7 +20,14 @@ func TestConnectionBindings(t *testing.T) {
 	}
 
 	// Test ConnectionCreate
-	profile := model.ConnectionProfileDTO{Name: "Test", DbType: "mysql"}
+	profile := model.ConnectionProfileDTO{
+		Name:     "Test",
+		DbType:   "mysql",
+		Host:     "localhost",
+		Port:     3306,
+		Username: "user",
+		Password: "pass",
+	}
 	created, err := a.ConnectionCreate(profile)
 	if err != nil {
 		t.Errorf("ConnectionCreate failed: %v", err)

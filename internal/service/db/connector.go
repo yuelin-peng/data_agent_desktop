@@ -56,8 +56,8 @@ func (c *SQLServerConnector) Dialect() string { return "sqlserver" }
 type SQLiteConnector struct{}
 
 func (c *SQLiteConnector) Connect(host string, port int, database, username, password string) (*sql.DB, error) {
-	// TODO: Use modernc.org/sqlite when available
-	return nil, fmt.Errorf("SQLite driver not available in this build")
+	driver := &SQLiteDriver{}
+	return driver.Connect(host, port, database, username, password)
 }
 
 func (c *SQLiteConnector) Dialect() string { return "sqlite" }

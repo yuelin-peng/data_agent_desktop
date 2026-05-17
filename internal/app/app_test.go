@@ -255,19 +255,39 @@ func TestApp_ConnectionCreate(t *testing.T) {
 
 func TestApp_ConnectionTest(t *testing.T) {
 	app := NewApp()
+
+	// Normal case: valid MySQL connection
 	profile := model.ConnectionProfileDTO{
-		Host: "localhost",
-		Port: 3306,
+		DbType:   "mysql",
+		Host:     "localhost",
+		Port:     3306,
+		Username: "user",
+		Password: "pass",
 	}
 	result, err := app.ConnectionTest(profile)
 	if err != nil {
 		t.Fatalf("ConnectionTest() error = %v", err)
 	}
 	if !result.Success {
-		t.Error("Expected Success to be true")
+		t.Errorf("Expected Success to be true, got: %s", result.Message)
 	}
-	if result.LatencyMs != 50 {
-		t.Errorf("Expected LatencyMs 50, got %d", result.LatencyMs)
+
+	// Edge case: missing db type
+	noType, err := app.ConnectionTest(model.ConnectionProfileDTO{Host: "localhost"})
+	if err != nil {
+		t.Fatalf("ConnectionTest() error = %v", err)
+	}
+	if noType.Success {
+		t.Error("Expected Success to be false for missing db type")
+	}
+
+	// Edge case: missing host
+	noHost, err := app.ConnectionTest(model.ConnectionProfileDTO{DbType: "mysql"})
+	if err != nil {
+		t.Fatalf("ConnectionTest() error = %v", err)
+	}
+	if noHost.Success {
+		t.Error("Expected Success to be false for missing host")
 	}
 
 	// Edge case: empty profile
@@ -275,8 +295,44 @@ func TestApp_ConnectionTest(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ConnectionTest(empty) error = %v", err)
 	}
-	if !empty.Success {
-		t.Error("Expected Success to be true for empty profile")
+	if empty.Success {
+		t.Error("Expected Success to be false for empty profile")
+	}
+
+	// Edge case: unsupported db type
+	badType, err := app.ConnectionTest(model.ConnectionProfileDTO{DbType: "oracle", Host: "localhost"})
+	if err != nil {
+		t.Fatalf("ConnectionTest() error = %v", err)
+	}
+	if badType.Success {
+		t.Error("Expected Success to be false for unsupported db type")
+	}
+
+	// Edge case: SQLite file not found
+	badSqlite, err := app.ConnectionTest(model.ConnectionProfileDTO{DbType: "sqlite", Host: "/nonexistent/db.sqlite"})
+	if err != nil {
+		t.Fatalf("ConnectionTest() error = %v", err)
+	}
+	if badSqlite.Success {
+		t.Error("Expected Success to be false for missing SQLite file")
+	}
+
+	// Edge case: SQLite in-memory
+	memSqlite, err := app.ConnectionTest(model.ConnectionProfileDTO{DbType: "sqlite", Host: ":memory:"})
+	if err != nil {
+		t.Fatalf("ConnectionTest() error = %v", err)
+	}
+	if !memSqlite.Success {
+		t.Error("Expected Success to be true for in-memory SQLite")
+	}
+
+	// Edge case: missing credentials
+	noCreds, err := app.ConnectionTest(model.ConnectionProfileDTO{DbType: "mysql", Host: "localhost", Port: 3306})
+	if err != nil {
+		t.Fatalf("ConnectionTest() error = %v", err)
+	}
+	if noCreds.Success {
+		t.Error("Expected Success to be false for missing credentials")
 	}
 }
 

@@ -1,4 +1,6 @@
 import { create } from 'zustand'
+// @ts-ignore - Wails v3 generated bindings don't have TS declarations
+import * as AppBinding from '../../bindings/github.com/dataagent/desktop/internal/app'
 
 export interface Connection {
   id: string
@@ -55,23 +57,30 @@ export const useConnectionStore = create<ConnectionStore>((set) => ({
     set({ isTesting: true, testResult: null })
 
     try {
-      // In production, this would call the Wails backend binding:
-      // const result = await window.go.app.App.ConnectionTest({...})
-      // Simulated test for now
-      await new Promise((resolve) => setTimeout(resolve, 1500))
+      // Call actual Wails v3 backend binding
+      const result = await AppBinding.App.ConnectionTest({
+        id: connection.id || '',
+        name: connection.name || '',
+        dbType: connection.dbType,
+        host: connection.host,
+        port: connection.port || 0,
+        databaseName: connection.databaseName || '',
+        username: connection.username || '',
+        password: connection.password || '',
+      })
 
-      const simulatedResult: ConnectionTestResult = {
-        success: true,
-        message: `Connected to ${connection.dbType} at ${connection.host}${connection.port ? ':' + connection.port : ''}`,
-        latencyMs: Math.floor(Math.random() * 100) + 20,
+      const testResult: ConnectionTestResult = {
+        success: result.success,
+        message: result.message,
+        latencyMs: result.latencyMs,
       }
 
-      set({ testResult: simulatedResult, isTesting: false })
-      return simulatedResult
+      set({ testResult, isTesting: false })
+      return testResult
     } catch (error) {
       const errorResult: ConnectionTestResult = {
         success: false,
-        message: error instanceof Error ? error.message : 'Connection failed',
+        message: error instanceof Error ? error.message : 'Connection test failed',
         latencyMs: 0,
       }
       set({ testResult: errorResult, isTesting: false })

@@ -87,11 +87,26 @@ func TestSQLiteConnector(t *testing.T) {
 	if conn.Dialect() != "sqlite" {
 		t.Errorf("expected dialect=sqlite, got %q", conn.Dialect())
 	}
-	
-	_, err := conn.Connect("", 0, "test.db", "", "")
-	if err == nil {
-		t.Error("expected error for unavailable SQLite driver")
+
+	// Test in-memory connection
+	db, err := conn.Connect(":memory:", 0, "", "", "")
+	if err != nil {
+		t.Fatalf("expected in-memory SQLite to succeed: %v", err)
 	}
+	if db == nil {
+		t.Fatal("expected non-nil db")
+	}
+	db.Close()
+
+	// Test with empty path defaults to :memory:
+	db2, err := conn.Connect("", 0, "", "", "")
+	if err != nil {
+		t.Fatalf("expected empty path to default to memory: %v", err)
+	}
+	if db2 == nil {
+		t.Fatal("expected non-nil db")
+	}
+	db2.Close()
 }
 
 func TestTestConnection(t *testing.T) {

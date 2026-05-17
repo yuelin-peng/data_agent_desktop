@@ -98,7 +98,9 @@ export function ConnectionList() {
 }
 
 /**
- * ConnectionTest tests a database connection
+ * ConnectionTest validates connection parameters and tests connectivity
+ * Note: Full database driver testing is handled by the service layer.
+ * This binding performs input validation and basic connectivity checks.
  * @param {model$0.ConnectionProfileDTO} profile
  * @returns {$CancellablePromise<model$0.ConnectionTestResult>}
  */

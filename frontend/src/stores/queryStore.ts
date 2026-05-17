@@ -6,6 +6,7 @@ interface QueryResult {
   status: string
   columns: string[]
   rows: any[][]
+  rowCount?: number
   visualizationType?: string
   executionTimeMs: number
 }

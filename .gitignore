@@ -51,6 +51,7 @@ release/
 
 # Wails (legacy v1.0)
 build/bin/
+bin/*
 frontend/dist/
 frontend/node_modules/
 

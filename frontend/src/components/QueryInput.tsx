@@ -3,7 +3,7 @@ import { useQueryStore } from '../stores/queryStore'
 
 export default function QueryInput() {
   const [input, setInput] = useState('')
-  const { setCurrentQuery, setIsLoading, setCurrentResult } = useQueryStore()
+  const { setCurrentQuery, setIsLoading, setCurrentResult, addToHistory } = useQueryStore()
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -14,7 +14,7 @@ export default function QueryInput() {
 
     // Simulate API call
     setTimeout(() => {
-      setCurrentResult({
+      const result = {
         sessionId: Date.now().toString(),
         sql: `SELECT * FROM orders WHERE question LIKE '%${input}%' LIMIT 100`,
         status: 'success',
@@ -25,7 +25,9 @@ export default function QueryInput() {
           [3, 'East', 180000, '2024-01-17'],
         ],
         executionTimeMs: 2500,
-      })
+      }
+      setCurrentResult(result)
+      addToHistory(result)
       setIsLoading(false)
     }, 1500)
   }

@@ -19,6 +19,9 @@ export default defineConfig({
       external: ['@wailsio/runtime'],
     },
   },
+  optimizeDeps: {
+    exclude: ['@wailsio/runtime'],
+  },
   test: {
     environment: 'jsdom',
     globals: true,

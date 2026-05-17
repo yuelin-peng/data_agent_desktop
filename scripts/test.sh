@@ -102,6 +102,21 @@ run_unit_tests() {
     run_go_tests "./internal/..." "Unit Tests (internal packages)"
 }
 
+run_coverage() {
+    echo -e "${CYAN}▶ Running coverage analysis...${NC}"
+
+    if go test -coverprofile=/tmp/coverage.out ./internal/... 2>&1; then
+        echo -e "${GREEN}  ✓ Coverage report generated${NC}"
+        COVERAGE=$(go tool cover -func=/tmp/coverage.out | grep "total:" | awk '{print $3}')
+        echo -e "${GREEN}  ✓ Overall coverage: ${COVERAGE}${NC}"
+        ((PASS_COUNT++))
+    else
+        echo -e "${RED}  ✗ Coverage analysis failed${NC}"
+        ((FAIL_COUNT++))
+    fi
+    echo ""
+}
+
 run_integration_tests() {
     run_go_tests "./tests/integration/..." "Integration Tests"
 }
@@ -143,6 +158,7 @@ print_usage() {
     echo "  contract    Run Wails binding contract tests"
     echo "  e2e         Run end-to-end lifecycle tests"
     echo "  ui          Run desktop UI component tests"
+    echo "  coverage    Generate Go code coverage report"
     echo ""
 }
 
@@ -177,6 +193,10 @@ case "$MODE" in
         ;;
     ui|frontend)
         run_ui_tests
+        print_summary
+        ;;
+    coverage)
+        run_coverage
         print_summary
         ;;
     help|--help|-h)

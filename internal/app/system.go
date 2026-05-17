@@ -11,7 +11,8 @@ import (
 func (a *App) SystemBindings() {}
 
 // SystemStatus returns system health status
-func (a *App) SystemStatus() (model.SystemStatusDTO, error) {
+func (a *App) SystemStatus() (result model.SystemStatusDTO, err error) {
+	defer recoverPanic(&err)
 	return model.SystemStatusDTO{
 		Version:           "1.0.0",
 		LLMConnected:      false,
@@ -22,16 +23,19 @@ func (a *App) SystemStatus() (model.SystemStatusDTO, error) {
 }
 
 // SystemGetConfig retrieves a config value
-func (a *App) SystemGetConfig(key string) (string, error) {
+func (a *App) SystemGetConfig(key string) (result string, err error) {
+	defer recoverPanic(&err)
 	return "", nil
 }
 
 // SystemSetConfig sets a config value
-func (a *App) SystemSetConfig(key, value string) error {
+func (a *App) SystemSetConfig(key, value string) (err error) {
+	defer recoverPanic(&err)
 	return nil
 }
 
 // SystemPurgeCache purges schema cache for a connection
-func (a *App) SystemPurgeCache(connectionID string) error {
+func (a *App) SystemPurgeCache(connectionID string) (err error) {
+	defer recoverPanic(&err)
 	return nil
 }

@@ -82,13 +82,22 @@ func (h *Harvester) harvestSQLite(db *sql.DB) ([]SchemaInfo, error) {
 	}
 	defer rows.Close()
 
-	var schema []SchemaInfo
+	// Buffer table names first to avoid nested queries on same connection
+	var tableNames []string
 	for rows.Next() {
 		var tableName string
 		if err := rows.Scan(&tableName); err != nil {
 			return nil, err
 		}
+		tableNames = append(tableNames, tableName)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
 
+	var schema []SchemaInfo
+	for _, tableName := range tableNames {
 		// Get columns for this table
 		colRows, err := db.Query(fmt.Sprintf("PRAGMA table_info(%s)", tableName))
 		if err != nil {
@@ -114,7 +123,7 @@ func (h *Harvester) harvestSQLite(db *sql.DB) ([]SchemaInfo, error) {
 		colRows.Close()
 	}
 
-	return schema, rows.Err()
+	return schema, nil
 }
 
 func (h *Harvester) querySchema(db *sql.DB, query string) ([]SchemaInfo, error) {

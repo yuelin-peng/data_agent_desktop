@@ -2,6 +2,10 @@ package app
 
 import (
 	"context"
+	"fmt"
+	"runtime/debug"
+
+	"github.com/dataagent/desktop/internal/model"
 )
 
 // App represents the DataAgent Desktop application service.
@@ -19,4 +23,25 @@ func NewApp() *App {
 // SetContext sets the application context (called by Wails on startup)
 func (a *App) SetContext(ctx context.Context) {
 	a.ctx = ctx
+}
+
+// recoverPanic catches panics and converts them to structured JSON errors.
+// Usage: defer recoverPanic(&err) at the start of any binding method.
+func recoverPanic(err *error) {
+	if r := recover(); r != nil {
+		*err = model.NewError(
+			model.ErrCodeServiceUnavailable,
+			"An unexpected error occurred. Please try again.",
+			fmt.Sprintf("panic: %v\n%s", r, string(debug.Stack())),
+		)
+	}
+}
+
+// NewErrorDTO creates a structured error DTO for frontend consumption
+func NewErrorDTO(code int, message, detail string) model.ErrorDTO {
+	return model.ErrorDTO{
+		Code:    code,
+		Message: message,
+		Detail:  detail,
+	}
 }

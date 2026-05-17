@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"fmt"
 	"testing"
 )
 
@@ -91,6 +92,34 @@ func TestMockLLM_EmptyPrompt(t *testing.T) {
 	// Should return default response
 	if resp == "" {
 		t.Error("expected default response for empty prompt")
+	}
+}
+
+func TestMockLLM_ErrorInjection(t *testing.T) {
+	m := NewMockLLM()
+	
+	// Inject an error
+	m.InjectError(fmt.Errorf("mock LLM service unavailable"))
+	
+	resp, err := m.GenerateSQL("Show total sales by region")
+	if err == nil {
+		t.Fatal("expected error after injecting error")
+	}
+	if err.Error() != "mock LLM service unavailable" {
+		t.Errorf("expected injected error message, got: %v", err)
+	}
+	if resp != "" {
+		t.Error("expected empty response when error is injected")
+	}
+	
+	// Clear the error and verify normal operation resumes
+	m.ClearError()
+	resp, err = m.GenerateSQL("Show total sales by region")
+	if err != nil {
+		t.Fatalf("unexpected error after clearing: %v", err)
+	}
+	if resp == "" {
+		t.Error("expected non-empty response after clearing error")
 	}
 }
 

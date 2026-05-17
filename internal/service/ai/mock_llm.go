@@ -2,7 +2,8 @@ package ai
 
 // MockLLM provides deterministic responses for testing
 type MockLLM struct {
-	responses map[string]string
+	responses   map[string]string
+	injectError error // When set, GenerateSQL returns this error
 }
 
 // NewMockLLM creates a new Mock LLM
@@ -18,15 +19,29 @@ func NewMockLLM() *MockLLM {
 
 // GenerateSQL generates SQL from natural language (mock implementation)
 func (m *MockLLM) GenerateSQL(prompt string) (string, error) {
+	if m.injectError != nil {
+		return "", m.injectError
+	}
+
 	// Simple matching for demo purposes
 	for key, response := range m.responses {
 		if containsIgnoreCase(prompt, key) {
 			return response, nil
 		}
 	}
-	
+
 	// Default response
 	return `{"sql": "SELECT * FROM orders LIMIT 100", "visualization": "table", "title": "Query Results"}`, nil
+}
+
+// InjectError sets an error to be returned by GenerateSQL (for testing error handling)
+func (m *MockLLM) InjectError(err error) {
+	m.injectError = err
+}
+
+// ClearError clears any injected error
+func (m *MockLLM) ClearError() {
+	m.injectError = nil
 }
 
 // SetResponse configures a mock response for a specific prompt

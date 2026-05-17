@@ -178,3 +178,80 @@ func TestSchemaInfo_Struct(t *testing.T) {
 		t.Errorf("expected 2 sample values, got %d", len(s.SampleValues))
 	}
 }
+
+// MockDriver Tests (T079, T080)
+
+func TestMockDriver_GetSchema(t *testing.T) {
+	m := NewMockDriver()
+	schema := m.GetSchema()
+	if len(schema) == 0 {
+		t.Error("expected non-empty schema")
+	}
+	if schema[0].TableName != "orders" {
+		t.Errorf("expected first table='orders', got %q", schema[0].TableName)
+	}
+}
+
+func TestMockDriver_GetData_NormalCase(t *testing.T) {
+	m := NewMockDriver()
+	data, err := m.GetData("orders")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(data) == 0 {
+		t.Error("expected non-empty data")
+	}
+	if data[0]["region"] != "North" {
+		t.Errorf("expected first region='North', got %v", data[0]["region"])
+	}
+}
+
+func TestMockDriver_GetData_TableNotFound(t *testing.T) {
+	m := NewMockDriver()
+	_, err := m.GetData("nonexistent")
+	if err == nil {
+		t.Error("expected error for nonexistent table")
+	}
+	if err != nil && err.Error() != "table not found: nonexistent" {
+		t.Errorf("unexpected error message: %v", err)
+	}
+}
+
+func TestMockDriver_GenerateLargeDataset(t *testing.T) {
+	m := NewMockDriver()
+	err := m.GenerateLargeDataset(10000)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	data, err := m.GetData("orders")
+	if err != nil {
+		t.Fatalf("unexpected error getting data: %v", err)
+	}
+	if len(data) != 10000 {
+		t.Errorf("expected 10000 rows, got %d", len(data))
+	}
+}
+
+func TestMockDriver_GenerateLargeDataset_ZeroRows(t *testing.T) {
+	m := NewMockDriver()
+	err := m.GenerateLargeDataset(0)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	data, err := m.GetData("orders")
+	if err != nil {
+		t.Fatalf("unexpected error getting data: %v", err)
+	}
+	if len(data) != 0 {
+		t.Errorf("expected 0 rows, got %d", len(data))
+	}
+}
+
+func TestMockDriver_GenerateLargeDataset_NegativeRows(t *testing.T) {
+	m := NewMockDriver()
+	err := m.GenerateLargeDataset(-1)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	// Should handle negative gracefully (no panic)
+}

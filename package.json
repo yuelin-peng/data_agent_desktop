@@ -1,67 +1,27 @@
 {
-  "name": "nextgen-text2sql-desktop",
-  "version": "2.0.0",
-  "description": "NextGen Text2SQL Desktop - Natural language to SQL query builder",
-  "main": "./out/main/index.js",
+  "name": "dataagent-desktop",
+  "version": "3.0.0",
+  "description": "DataAgent Desktop - Natural language to SQL query desktop application",
   "author": "DataAgent Team",
   "license": "MIT",
   "private": true,
   "engines": {
-    "node": ">=16.13.0"
+    "node": ">=18.0.0"
   },
   "scripts": {
-    "dev": "electron-vite dev",
-    "build": "electron-vite build",
-    "build:main": "electron-vite build --config electron.vite.config.ts --sourcemap main",
-    "build:preload": "electron-vite build --config electron.vite.config.ts --sourcemap preload",
-    "build:renderer": "electron-vite build --config electron.vite.config.ts --sourcemap renderer",
-    "preview": "electron-vite preview",
-    "lint": "eslint src --ext .ts,.tsx",
-    "typecheck": "tsc --noEmit",
-    "test": "NODE_OPTIONS='--require ./tests/crypto-polyfill.js' vitest run",
-    "test:e2e": "playwright test",
-    "postinstall": "electron-builder install-app-deps"
-  },
-  "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.0.4",
-    "@types/eventsource": "^3.0.0",
-    "@types/pg": "^8.20.0",
-    "better-sqlite3": "^9.4.3",
-    "electron-updater": "^6.1.8",
-    "html-to-image": "^1.11.11",
-    "jsdom": "^24.0.0",
-    "lucide-react": "^0.344.0",
-    "mysql2": "^3.22.3",
-    "pg": "^8.20.0",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0",
-    "react-grid-layout": "^1.4.4",
-    "recharts": "^2.12.2",
-    "tedious": "^19.2.1",
-    "zustand": "^4.5.2"
+    "lint": "eslint frontend/src --ext .ts,.tsx",
+    "typecheck": "tsc --noEmit -p frontend/tsconfig.json",
+    "test": "cd frontend && vitest run",
+    "test:e2e": "playwright test"
   },
   "devDependencies": {
     "@playwright/test": "^1.42.0",
-    "@types/better-sqlite3": "^7.6.9",
     "@types/node": "^20.11.0",
-    "@types/react": "^18.2.55",
-    "@types/react-dom": "^18.2.19",
-    "@types/react-grid-layout": "^1.3.5",
     "@typescript-eslint/eslint-plugin": "^7.1.0",
     "@typescript-eslint/parser": "^7.1.0",
-    "@vitejs/plugin-react": "^4.2.1",
-    "autoprefixer": "^10.4.18",
-    "electron": "^28.2.0",
-    "electron-builder": "^24.12.0",
-    "electron-vite": "^1.0.29",
     "eslint": "^8.57.0",
-    "eslint-plugin-react-hooks": "^4.6.0",
-    "eslint-plugin-react-refresh": "^0.4.5",
-    "postcss": "^8.4.35",
+    "jsdom": "^24.0.0",
     "prettier": "^3.2.5",
-    "tailwindcss": "^3.4.1",
-    "typescript": "^5.3.3",
-    "vite": "^4.5.0",
-    "vitest": "^0.34.6"
+    "typescript": "^5.3.3"
   }
 }

@@ -45,17 +45,27 @@ func TestMySQLConnector_DefaultPort(t *testing.T) {
 	if conn.Dialect() != "mysql" {
 		t.Errorf("expected dialect=mysql, got %q", conn.Dialect())
 	}
-	
-	// Test default port behavior (port 0 should use 3306)
-	_, err := conn.Connect("localhost", 0, "test", "user", "pass")
-	if err == nil {
-		t.Error("expected error for unavailable MySQL driver")
+
+	// With real driver, Connect returns *sql.DB but Ping will fail
+	// if no database is running. Test that it creates a valid DB handle.
+	db, err := conn.Connect("localhost", 0, "test", "user", "pass")
+	if err != nil {
+		t.Fatalf("unexpected error creating MySQL connection: %v", err)
 	}
-	
-	_, err = conn.Connect("localhost", 3306, "test", "user", "pass")
-	if err == nil {
-		t.Error("expected error for unavailable MySQL driver")
+	if db == nil {
+		t.Fatal("expected non-nil db")
 	}
+	db.Close()
+
+	// Test explicit port
+	db2, err := conn.Connect("localhost", 3306, "test", "user", "pass")
+	if err != nil {
+		t.Fatalf("unexpected error creating MySQL connection: %v", err)
+	}
+	if db2 == nil {
+		t.Fatal("expected non-nil db")
+	}
+	db2.Close()
 }
 
 func TestPostgresConnector_DefaultPort(t *testing.T) {
@@ -63,11 +73,15 @@ func TestPostgresConnector_DefaultPort(t *testing.T) {
 	if conn.Dialect() != "postgres" {
 		t.Errorf("expected dialect=postgres, got %q", conn.Dialect())
 	}
-	
-	_, err := conn.Connect("localhost", 0, "test", "user", "pass")
-	if err == nil {
-		t.Error("expected error for unavailable PostgreSQL driver")
+
+	db, err := conn.Connect("localhost", 0, "test", "user", "pass")
+	if err != nil {
+		t.Fatalf("unexpected error creating PostgreSQL connection: %v", err)
 	}
+	if db == nil {
+		t.Fatal("expected non-nil db")
+	}
+	db.Close()
 }
 
 func TestSQLServerConnector_DefaultPort(t *testing.T) {
@@ -75,11 +89,15 @@ func TestSQLServerConnector_DefaultPort(t *testing.T) {
 	if conn.Dialect() != "sqlserver" {
 		t.Errorf("expected dialect=sqlserver, got %q", conn.Dialect())
 	}
-	
-	_, err := conn.Connect("localhost", 0, "test", "user", "pass")
-	if err == nil {
-		t.Error("expected error for unavailable SQL Server driver")
+
+	db, err := conn.Connect("localhost", 0, "test", "user", "pass")
+	if err != nil {
+		t.Fatalf("unexpected error creating SQL Server connection: %v", err)
 	}
+	if db == nil {
+		t.Fatal("expected non-nil db")
+	}
+	db.Close()
 }
 
 func TestSQLiteConnector(t *testing.T) {

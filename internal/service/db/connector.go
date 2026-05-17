@@ -5,6 +5,11 @@ import (
 	"database/sql"
 	"fmt"
 	"time"
+
+	_ "github.com/go-sql-driver/mysql"
+	_ "github.com/lib/pq"
+	_ "github.com/microsoft/go-mssqldb"
+	_ "modernc.org/sqlite"
 )
 
 // Connector defines the interface for database connectors
@@ -20,8 +25,13 @@ func (c *MySQLConnector) Connect(host string, port int, database, username, pass
 	if port == 0 {
 		port = 3306
 	}
-	// TODO: Use go-sql-driver/mysql when available
-	return nil, fmt.Errorf("MySQL driver not available in this build")
+	dsn := fmt.Sprintf("%s:%s@tcp(%s:%d)/%s?timeout=10s",
+		username, password, host, port, database)
+	if database == "" {
+		dsn = fmt.Sprintf("%s:%s@tcp(%s:%d)/?timeout=10s",
+			username, password, host, port)
+	}
+	return sql.Open("mysql", dsn)
 }
 
 func (c *MySQLConnector) Dialect() string { return "mysql" }
@@ -33,8 +43,13 @@ func (c *PostgresConnector) Connect(host string, port int, database, username, p
 	if port == 0 {
 		port = 5432
 	}
-	// TODO: Use lib/pq when available
-	return nil, fmt.Errorf("PostgreSQL driver not available in this build")
+	dsn := fmt.Sprintf("host=%s port=%d user=%s password=%s dbname=%s sslmode=disable connect_timeout=10",
+		host, port, username, password, database)
+	if database == "" {
+		dsn = fmt.Sprintf("host=%s port=%d user=%s password=%s sslmode=disable connect_timeout=10",
+			host, port, username, password)
+	}
+	return sql.Open("postgres", dsn)
 }
 
 func (c *PostgresConnector) Dialect() string { return "postgres" }
@@ -46,8 +61,13 @@ func (c *SQLServerConnector) Connect(host string, port int, database, username, 
 	if port == 0 {
 		port = 1433
 	}
-	// TODO: Use microsoft/go-mssqldb when available
-	return nil, fmt.Errorf("SQL Server driver not available in this build")
+	dsn := fmt.Sprintf("sqlserver://%s:%s@%s:%d?database=%s&connection+timeout=10",
+		username, password, host, port, database)
+	if database == "" {
+		dsn = fmt.Sprintf("sqlserver://%s:%s@%s:%d?connection+timeout=10",
+			username, password, host, port)
+	}
+	return sql.Open("sqlserver", dsn)
 }
 
 func (c *SQLServerConnector) Dialect() string { return "sqlserver" }
@@ -86,13 +106,13 @@ func TestConnection(connector Connector, host string, port int, database, userna
 		return 0, err
 	}
 	defer db.Close()
-	
+
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	
+
 	if err := db.PingContext(ctx); err != nil {
 		return 0, err
 	}
-	
+
 	return time.Since(start), nil
 }

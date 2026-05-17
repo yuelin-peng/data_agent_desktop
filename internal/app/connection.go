@@ -21,11 +21,9 @@ func (a *App) ConnectionCreate(profile model.ConnectionProfileDTO) (model.Connec
 	return profile, nil
 }
 
-// ConnectionTest validates connection parameters and tests connectivity
-// Note: Full database driver testing is handled by the service layer.
-// This binding performs input validation and basic connectivity checks.
+// ConnectionTest tests a database connection using the injected service
 func (a *App) ConnectionTest(profile model.ConnectionProfileDTO) (model.ConnectionTestResult, error) {
-	// Validate required fields
+	// Validate required fields at binding layer
 	if profile.DbType == "" {
 		return model.ConnectionTestResult{
 			Success:   false,
@@ -42,6 +40,18 @@ func (a *App) ConnectionTest(profile model.ConnectionProfileDTO) (model.Connecti
 		}, nil
 	}
 
+	// If we have a real connection tester service, use it
+	if a.connectionTest != nil {
+		return a.connectionTest.TestConnection(profile)
+	}
+
+	// Fallback: basic validation without real connectivity test
+	// This path is used when no service is injected (e.g., in tests)
+	return fallbackConnectionTest(profile)
+}
+
+// fallbackConnectionTest performs basic validation without real database connectivity
+func fallbackConnectionTest(profile model.ConnectionProfileDTO) (model.ConnectionTestResult, error) {
 	// Validate database type
 	supportedTypes := map[string]bool{
 		"mysql":     true,
@@ -89,7 +99,7 @@ func (a *App) ConnectionTest(profile model.ConnectionProfileDTO) (model.Connecti
 		}, nil
 	}
 
-	// Check if credentials are provided (basic validation)
+	// Check if credentials are provided
 	if profile.Username == "" {
 		return model.ConnectionTestResult{
 			Success:   false,
@@ -106,14 +116,11 @@ func (a *App) ConnectionTest(profile model.ConnectionProfileDTO) (model.Connecti
 		}, nil
 	}
 
-	// Format connection string for display
 	connectionInfo := fmt.Sprintf("%s@%s:%d", profile.Username, profile.Host, profile.Port)
 	if profile.DatabaseName != "" {
 		connectionInfo = fmt.Sprintf("%s/%s", connectionInfo, profile.DatabaseName)
 	}
 
-	// Return success - actual database connectivity test requires service layer
-	// which runs database-specific drivers with proper credential validation
 	return model.ConnectionTestResult{
 		Success:   true,
 		Message:   fmt.Sprintf("Connection parameters validated for %s", connectionInfo),

@@ -5,6 +5,7 @@ import (
 	"log"
 
 	"github.com/dataagent/desktop/internal/app"
+	"github.com/dataagent/desktop/internal/service/connection"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
@@ -12,8 +13,11 @@ import (
 var assets embed.FS
 
 func main() {
-	// Create application instance
-	appInstance := app.NewApp()
+	// Create services
+	connectionService := connection.NewService()
+
+	// Create application instance with injected services
+	appInstance := app.NewAppWithServices(connectionService)
 
 	// Create the Wails application
 	desktopApp := application.New(application.Options{

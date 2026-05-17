@@ -36,7 +36,20 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 
-# Wails
+# Electron
+out/
+release/
+*.pem
+*.p12
+
+# Vite
+.vite/
+*.vite*
+
+# TypeScript
+*.tsbuildinfo
+
+# Wails (legacy v1.0)
 build/bin/
 frontend/dist/
 frontend/node_modules/

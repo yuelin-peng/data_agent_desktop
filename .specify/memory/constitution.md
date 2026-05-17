@@ -180,4 +180,36 @@ Versions follow semantic versioning applied to governance:
   justified in the Complexity Tracking table of the implementation plan.
 - The constitution MUST be reviewed quarterly for relevance and accuracy.
 
-**Version**: 1.0.0 | **Ratified**: TODO(RATIFICATION_DATE): Original adoption date unknown | **Last Amended**: 2026-05-16
+## Amendment 1: Electron Architecture (v2.0.0)
+
+**Approved**: 2026-05-17  
+**Principle Affected**: VI. Technical Evolution  
+**Scope**: v2.0.0 feature branch only; v1.x remains Go/Wails
+
+### Change
+
+Replace Principle VI technology mandates for v2.0.0:
+
+- **Node.js as the Core**: Core logic, database drivers, security auditing, and MCP lifecycle management are implemented in TypeScript running in the Electron main process.
+- **Electron as the Runtime**: The application ships as an Electron desktop app (main process + Chromium renderer) to enable native OS integration (safeStorage, window chrome) and native MCP SDK support.
+- **Web as the Interface**: The UI is built using React 18 + Vite for a SaaS-grade user experience.
+- **Standardized Protocol**: The system MUST adhere to the MCP (Model Context Protocol).
+
+### Dual-Core Isolation Mapping (Electron Equivalent)
+
+The architectural separation required by Principle III is preserved in v2.0.0 as follows:
+
+- `src/main/ipc/handlers/`: Thin IPC handler layer (equivalent to `internal/app` bindings).
+- `src/main/services/` or `src/main/db/`, `src/main/llm/`, `src/main/mcp/`: Pure business logic layers (equivalent to `internal/service`).
+- `src/renderer/`: UI state and presentation (equivalent to frontend).
+- **Rule**: No SQL execution, no LLM API calls, and no direct database access in `src/main/ipc/handlers/`. Handlers MUST delegate to service modules.
+
+### Migration Plan
+
+- v1.x Go/Wails codebase remains on `main` branch.
+- v2.0.0 Electron codebase lives on feature branch `002-nextgen-text2sql-v2`.
+- Post-release, `main` will be rebased to v2.0.0. v1.x archived to `release/v1.x`.
+
+---
+
+**Version**: 1.1.0 | **Ratified**: 2026-05-17 | **Last Amended**: 2026-05-17

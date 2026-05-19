@@ -27,9 +27,9 @@ echo ""
 # Function: Check if a port is available (more reliable cross-platform check)
 check_port() {
     local port=$1
-    # Try to create a temporary listener on the port
-    # If it succeeds, the port is available
-    if (echo "" > /dev/tcp/localhost/${port}) 2>/dev/null; then
+    # Try to connect to the port without sending data
+    # If it succeeds, the port is in use
+    if (true >/dev/tcp/localhost/${port}) 2>/dev/null; then
         return 1  # Port is in use (connection succeeded)
     fi
     
@@ -284,6 +284,13 @@ main() {
     if ! docker info >/dev/null 2>&1; then
         echo "❌ Error: Docker is not running or not accessible" >&2
         exit 1
+    fi
+
+    # Check if nc is available for health checks
+    if ! command -v nc >/dev/null 2>&1; then
+        echo "⚠️  Warning: 'nc' (netcat) not found. Health checks may be less reliable." >&2
+        echo "   Install netcat for more robust container readiness detection." >&2
+        echo ""
     fi
 
     # Start all databases

@@ -5,12 +5,49 @@ import (
 	"database/sql"
 	"fmt"
 	"time"
+
+	_ "github.com/go-sql-driver/mysql"
+	_ "github.com/lib/pq"
+	_ "github.com/microsoft/go-mssqldb"
+	_ "modernc.org/sqlite"
 )
 
 // Connector defines the interface for database connectors
 type Connector interface {
 	Connect(host string, port int, database, username, password string) (*sql.DB, error)
 	Dialect() string
+}
+
+// ConnectionPoolConfig defines connection pool settings
+type ConnectionPoolConfig struct {
+	MaxOpenConns    int
+	MaxIdleConns    int
+	ConnMaxLifetime time.Duration
+}
+
+// DefaultPoolConfig returns default pool configuration for network databases
+func DefaultPoolConfig() *ConnectionPoolConfig {
+	return &ConnectionPoolConfig{
+		MaxOpenConns:    25,
+		MaxIdleConns:    25,
+		ConnMaxLifetime: 5 * time.Minute,
+	}
+}
+
+// SQLitePoolConfig returns pool configuration for SQLite (single connection)
+func SQLitePoolConfig() *ConnectionPoolConfig {
+	return &ConnectionPoolConfig{
+		MaxOpenConns:    1,
+		MaxIdleConns:    1,
+		ConnMaxLifetime: 1 * time.Hour,
+	}
+}
+
+// configurePool applies connection pool settings to a database handle
+func configurePool(db *sql.DB, config *ConnectionPoolConfig) {
+	db.SetMaxOpenConns(config.MaxOpenConns)
+	db.SetMaxIdleConns(config.MaxIdleConns)
+	db.SetConnMaxLifetime(config.ConnMaxLifetime)
 }
 
 // MySQLConnector connects to MySQL databases
@@ -20,8 +57,14 @@ func (c *MySQLConnector) Connect(host string, port int, database, username, pass
 	if port == 0 {
 		port = 3306
 	}
-	// TODO: Use go-sql-driver/mysql when available
-	return nil, fmt.Errorf("MySQL driver not available in this build")
+	dsn := fmt.Sprintf("%s:%s@tcp(%s:%d)/%s?parseTime=true&loc=Local",
+		username, password, host, port, database)
+	db, err := sql.Open("mysql", dsn)
+	if err != nil {
+		return nil, fmt.Errorf("failed to initialize MySQL driver: %w", err)
+	}
+	configurePool(db, DefaultPoolConfig())
+	return db, nil
 }
 
 func (c *MySQLConnector) Dialect() string { return "mysql" }
@@ -33,8 +76,14 @@ func (c *PostgresConnector) Connect(host string, port int, database, username, p
 	if port == 0 {
 		port = 5432
 	}
-	// TODO: Use lib/pq when available
-	return nil, fmt.Errorf("PostgreSQL driver not available in this build")
+	dsn := fmt.Sprintf("host=%s port=%d dbname=%s user=%s password=%s sslmode=prefer",
+		host, port, database, username, password)
+	db, err := sql.Open("postgres", dsn)
+	if err != nil {
+		return nil, fmt.Errorf("failed to initialize PostgreSQL driver: %w", err)
+	}
+	configurePool(db, DefaultPoolConfig())
+	return db, nil
 }
 
 func (c *PostgresConnector) Dialect() string { return "postgres" }
@@ -46,8 +95,14 @@ func (c *SQLServerConnector) Connect(host string, port int, database, username, 
 	if port == 0 {
 		port = 1433
 	}
-	// TODO: Use microsoft/go-mssqldb when available
-	return nil, fmt.Errorf("SQL Server driver not available in this build")
+	dsn := fmt.Sprintf("sqlserver://%s:%s@%s:%d?database=%s",
+		username, password, host, port, database)
+	db, err := sql.Open("sqlserver", dsn)
+	if err != nil {
+		return nil, fmt.Errorf("failed to initialize SQL Server driver: %w", err)
+	}
+	configurePool(db, DefaultPoolConfig())
+	return db, nil
 }
 
 func (c *SQLServerConnector) Dialect() string { return "sqlserver" }
@@ -56,8 +111,13 @@ func (c *SQLServerConnector) Dialect() string { return "sqlserver" }
 type SQLiteConnector struct{}
 
 func (c *SQLiteConnector) Connect(host string, port int, database, username, password string) (*sql.DB, error) {
-	// TODO: Use modernc.org/sqlite when available
-	return nil, fmt.Errorf("SQLite driver not available in this build")
+	dsn := fmt.Sprintf("file:%s?_pragma=foreign_keys(1)", database)
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, fmt.Errorf("failed to initialize SQLite driver: %w", err)
+	}
+	configurePool(db, SQLitePoolConfig())
+	return db, nil
 }
 
 func (c *SQLiteConnector) Dialect() string { return "sqlite" }

@@ -148,3 +148,12 @@ type QueryResult struct {
 	RowCount   int
 	DurationMs int
 }
+
+// ErrorRecord represents a structured error occurrence for logging
+type ErrorRecord struct {
+	Code      int
+	Message   string
+	Detail    string
+	Timestamp time.Time
+	Severity  string // info, warning, error, fatal
+}

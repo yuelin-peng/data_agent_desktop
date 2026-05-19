@@ -13,21 +13,17 @@ interface Connection {
 interface ConnectionStore {
   connections: Connection[]
   activeConnection: Connection | null
+  isLoading: boolean
   setConnections: (connections: Connection[]) => void
   setActiveConnection: (connection: Connection | null) => void
-  addConnection: (connection: Connection) => void
-  removeConnection: (id: string) => void
+  setIsLoading: (loading: boolean) => void
 }
 
 export const useConnectionStore = create<ConnectionStore>((set) => ({
   connections: [],
   activeConnection: null,
+  isLoading: false,
   setConnections: (connections) => set({ connections }),
   setActiveConnection: (connection) => set({ activeConnection: connection }),
-  addConnection: (connection) =>
-    set((state) => ({ connections: [...state.connections, connection] })),
-  removeConnection: (id) =>
-    set((state) => ({
-      connections: state.connections.filter((c) => c.id !== id),
-    })),
+  setIsLoading: (loading) => set({ isLoading: loading }),
 }))

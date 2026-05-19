@@ -1,14 +1,15 @@
 package db
 
 import (
+	"os"
 	"testing"
 )
 
 func TestConnectorFactory(t *testing.T) {
 	tests := []struct {
-		name      string
-		dbType    string
-		wantErr   bool
+		name        string
+		dbType      string
+		wantErr     bool
 		wantDialect string
 	}{
 		{"mysql", "mysql", false, "mysql"},
@@ -19,7 +20,7 @@ func TestConnectorFactory(t *testing.T) {
 		{"empty", "", true, ""},
 		{"case sensitivity", "MySQL", true, ""},
 	}
-	
+
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			conn, err := ConnectorFactory(tt.dbType)
@@ -45,16 +46,18 @@ func TestMySQLConnector_DefaultPort(t *testing.T) {
 	if conn.Dialect() != "mysql" {
 		t.Errorf("expected dialect=mysql, got %q", conn.Dialect())
 	}
-	
-	// Test default port behavior (port 0 should use 3306)
-	_, err := conn.Connect("localhost", 0, "test", "user", "pass")
-	if err == nil {
-		t.Error("expected error for unavailable MySQL driver")
+
+	// sql.Open is lazy - it doesn't actually connect, so this succeeds
+	db, err := conn.Connect("localhost", 0, "test", "user", "pass")
+	if err != nil {
+		t.Fatalf("unexpected error initializing MySQL driver: %v", err)
 	}
-	
-	_, err = conn.Connect("localhost", 3306, "test", "user", "pass")
+	defer db.Close()
+
+	// TestConnection will fail because there's no real database
+	_, err = TestConnection(conn, "localhost", 3306, "test", "user", "pass")
 	if err == nil {
-		t.Error("expected error for unavailable MySQL driver")
+		t.Error("expected error testing unavailable connection")
 	}
 }
 
@@ -63,10 +66,18 @@ func TestPostgresConnector_DefaultPort(t *testing.T) {
 	if conn.Dialect() != "postgres" {
 		t.Errorf("expected dialect=postgres, got %q", conn.Dialect())
 	}
-	
-	_, err := conn.Connect("localhost", 0, "test", "user", "pass")
+
+	// sql.Open is lazy - it doesn't actually connect
+	db, err := conn.Connect("localhost", 0, "test", "user", "pass")
+	if err != nil {
+		t.Fatalf("unexpected error initializing PostgreSQL driver: %v", err)
+	}
+	defer db.Close()
+
+	// TestConnection will fail because there's no real database
+	_, err = TestConnection(conn, "localhost", 5432, "test", "user", "pass")
 	if err == nil {
-		t.Error("expected error for unavailable PostgreSQL driver")
+		t.Error("expected error testing unavailable connection")
 	}
 }
 
@@ -75,10 +86,18 @@ func TestSQLServerConnector_DefaultPort(t *testing.T) {
 	if conn.Dialect() != "sqlserver" {
 		t.Errorf("expected dialect=sqlserver, got %q", conn.Dialect())
 	}
-	
-	_, err := conn.Connect("localhost", 0, "test", "user", "pass")
+
+	// sql.Open is lazy - it doesn't actually connect
+	db, err := conn.Connect("localhost", 0, "test", "user", "pass")
+	if err != nil {
+		t.Fatalf("unexpected error initializing SQL Server driver: %v", err)
+	}
+	defer db.Close()
+
+	// TestConnection will fail because there's no real database
+	_, err = TestConnection(conn, "localhost", 1433, "test", "user", "pass")
 	if err == nil {
-		t.Error("expected error for unavailable SQL Server driver")
+		t.Error("expected error testing unavailable connection")
 	}
 }
 
@@ -87,11 +106,23 @@ func TestSQLiteConnector(t *testing.T) {
 	if conn.Dialect() != "sqlite" {
 		t.Errorf("expected dialect=sqlite, got %q", conn.Dialect())
 	}
-	
-	_, err := conn.Connect("", 0, "test.db", "", "")
-	if err == nil {
-		t.Error("expected error for unavailable SQLite driver")
+
+	// Use a temporary file for SQLite
+	tmpFile := t.TempDir() + "/test.db"
+	db, err := conn.Connect("", 0, tmpFile, "", "")
+	if err != nil {
+		t.Fatalf("unexpected error initializing SQLite driver: %v", err)
 	}
+	defer db.Close()
+
+	// TestConnection should succeed for SQLite temp file
+	_, err = TestConnection(conn, "", 0, tmpFile, "", "")
+	if err != nil {
+		t.Errorf("unexpected error testing SQLite connection: %v", err)
+	}
+
+	// Clean up
+	_ = os.Remove(tmpFile)
 }
 
 func TestTestConnection(t *testing.T) {
@@ -115,7 +146,7 @@ func TestExecutor(t *testing.T) {
 
 func TestExecutor_InjectLimit(t *testing.T) {
 	e := NewExecutor()
-	
+
 	// InjectLimit is currently a pass-through (TODO in source)
 	query := "SELECT * FROM users"
 	result := e.InjectLimit(query)
@@ -126,7 +157,7 @@ func TestExecutor_InjectLimit(t *testing.T) {
 
 func TestHarvester_DialectSupport(t *testing.T) {
 	h := NewHarvester()
-	
+
 	// Test unsupported dialect
 	_, err := h.Harvest(nil, "oracle")
 	if err == nil {
@@ -139,7 +170,7 @@ func TestHarvester_DialectSupport(t *testing.T) {
 
 func TestHarvester_ExtractKeywords(t *testing.T) {
 	h := NewHarvester()
-	
+
 	tests := []struct {
 		tableName  string
 		columnName string
@@ -152,7 +183,7 @@ func TestHarvester_ExtractKeywords(t *testing.T) {
 		{"", "", "", " "},
 		{"UPPER", "CASE", "MIXED Case", "upper case mixed case"},
 	}
-	
+
 	for _, tt := range tests {
 		result := h.ExtractKeywords(tt.tableName, tt.columnName, tt.comment)
 		if result != tt.expected {
@@ -170,7 +201,7 @@ func TestSchemaInfo_Struct(t *testing.T) {
 		Comment:      "user email",
 		SampleValues: []string{"a@b.com", "c@d.com"},
 	}
-	
+
 	if s.TableName != "users" {
 		t.Error("TableName mismatch")
 	}

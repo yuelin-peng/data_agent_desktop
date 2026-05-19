@@ -13,7 +13,7 @@ func TestConnectionBindingsContract(t *testing.T) {
 	// Test ConnectionList returns expected type
 	connections, err := a.ConnectionList()
 	if err != nil {
-		t.Logf("ConnectionList returned error (expected for empty state): %v", err)
+		t.Logf("ConnectionList returned error: %v", err)
 	}
 	if connections != nil {
 		for _, c := range connections {
@@ -25,13 +25,9 @@ func TestConnectionBindingsContract(t *testing.T) {
 
 	// Test ConnectionCreate returns DTO with fields populated
 	profile := model.ConnectionProfileDTO{
-		Name:         "Production MySQL",
-		DbType:       "mysql",
-		Host:         "db.example.com",
-		Port:         3306,
-		DatabaseName: "analytics",
-		Username:     "admin",
-		Password:     "secret",
+		Name:         "Production SQLite",
+		DbType:       "sqlite",
+		DatabaseName: t.TempDir() + "/analytics.db",
 	}
 	created, err := a.ConnectionCreate(profile)
 	if err != nil {
@@ -45,7 +41,7 @@ func TestConnectionBindingsContract(t *testing.T) {
 	}
 
 	// Test ConnectionTest returns structured result
-	testResult, err := a.ConnectionTest(profile)
+	testResult, err := a.ConnectionTest(created)
 	if err != nil {
 		t.Fatalf("ConnectionTest failed: %v", err)
 	}
@@ -53,14 +49,17 @@ func TestConnectionBindingsContract(t *testing.T) {
 		t.Error("Latency should not be negative for successful test")
 	}
 
-	// Test ConnectionGetSchema returns map
-	schema, err := a.ConnectionGetSchema("test-conn")
+	// Test ConnectionGetSchema returns map for existing connection
+	schema, err := a.ConnectionGetSchema(created.ID)
 	if err != nil {
 		t.Fatalf("ConnectionGetSchema failed: %v", err)
 	}
 	if schema == nil {
 		t.Fatal("Schema should not be nil")
 	}
+
+	// Cleanup
+	_ = a.ConnectionDelete(created.ID)
 }
 
 func TestConnectionBindings_EdgeCases(t *testing.T) {
@@ -69,17 +68,18 @@ func TestConnectionBindings_EdgeCases(t *testing.T) {
 	// Test with missing required fields
 	emptyProfile := model.ConnectionProfileDTO{}
 	_, err := a.ConnectionCreate(emptyProfile)
-	if err != nil {
-		t.Logf("ConnectionCreate with empty profile returned error: %v", err)
+	if err == nil {
+		t.Error("ConnectionCreate with empty profile should return error")
 	}
 
 	// Test with invalid db type
 	invalidProfile := model.ConnectionProfileDTO{
-		Name:   "Test",
-		DbType: "oracle",
+		Name:         "Test",
+		DbType:       "oracle",
+		DatabaseName: "test",
 	}
 	_, err = a.ConnectionCreate(invalidProfile)
-	if err != nil {
-		t.Logf("ConnectionCreate with invalid dbType returned error: %v", err)
+	if err == nil {
+		t.Error("ConnectionCreate with invalid dbType should return error")
 	}
 }

@@ -34,9 +34,11 @@ type QueryResultDTO struct {
 
 // ErrorDTO represents a structured error response
 type ErrorDTO struct {
-	Code    int    `json:"code"`
-	Message string `json:"message"`
-	Detail  string `json:"detail,omitempty"`
+	Code      int       `json:"code"`
+	Message   string    `json:"message"`
+	Detail    string    `json:"detail,omitempty"`
+	Timestamp time.Time `json:"timestamp"`
+	Severity  string    `json:"severity"` // info, warning, error, fatal
 }
 
 // DashboardDTO represents a dashboard

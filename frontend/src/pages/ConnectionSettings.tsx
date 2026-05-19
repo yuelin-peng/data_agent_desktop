@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useConnectionStore } from '../stores/connectionStore'
 
 export default function ConnectionSettings() {
-  const { connections, addConnection, removeConnection, setActiveConnection } = useConnectionStore()
+  const { connections, setConnections, activeConnection, setActiveConnection } = useConnectionStore()
+  const [isLoading, setIsLoading] = useState(false)
+  const [testResult, setTestResult] = useState<{ message: string; success: boolean } | null>(null)
   const [form, setForm] = useState({
     name: '',
     dbType: 'mysql',
@@ -13,18 +15,72 @@ export default function ConnectionSettings() {
     password: '',
   })
 
-  const handleSubmit = (e: React.FormEvent) => {
+  useEffect(() => {
+    loadConnections()
+  }, [])
+
+  const loadConnections = async () => {
+    try {
+      const list = await window.go.main.App.ConnectionList()
+      setConnections(list)
+    } catch (err) {
+      console.error('Failed to load connections:', err)
+    }
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    addConnection({
-      id: Date.now().toString(),
-      name: form.name,
-      dbType: form.dbType,
-      host: form.host,
-      port: form.port ? parseInt(form.port) : undefined,
-      databaseName: form.databaseName,
-      username: form.username,
-    })
-    setForm({ name: '', dbType: 'mysql', host: '', port: '', databaseName: '', username: '', password: '' })
+    setIsLoading(true)
+    try {
+      const newConn = await window.go.main.App.ConnectionCreate({
+        name: form.name,
+        dbType: form.dbType,
+        host: form.host,
+        port: form.port ? parseInt(form.port) : undefined,
+        databaseName: form.databaseName,
+        username: form.username,
+        password: form.password,
+      })
+      setConnections([...connections, newConn])
+      setForm({ name: '', dbType: 'mysql', host: '', port: '', databaseName: '', username: '', password: '' })
+    } catch (err: any) {
+      alert('Failed to create connection: ' + err.message)
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const handleTest = async () => {
+    setTestResult(null)
+    setIsLoading(true)
+    try {
+      const result = await window.go.main.App.ConnectionTest({
+        name: form.name,
+        dbType: form.dbType,
+        host: form.host,
+        port: form.port ? parseInt(form.port) : undefined,
+        databaseName: form.databaseName,
+        username: form.username,
+        password: form.password,
+      })
+      setTestResult({ message: result.message, success: result.success })
+    } catch (err: any) {
+      setTestResult({ message: err.message, success: false })
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const handleDelete = async (id: string) => {
+    try {
+      await window.go.main.App.ConnectionDelete(id)
+      setConnections(connections.filter((c) => c.id !== id))
+      if (activeConnection?.id === id) {
+        setActiveConnection(null)
+      }
+    } catch (err: any) {
+      alert('Failed to delete connection: ' + err.message)
+    }
   }
 
   return (
@@ -39,6 +95,7 @@ export default function ConnectionSettings() {
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
             className="border rounded px-3 py-2"
+            required
           />
           <select
             value={form.dbType}
@@ -70,6 +127,7 @@ export default function ConnectionSettings() {
             value={form.databaseName}
             onChange={(e) => setForm({ ...form, databaseName: e.target.value })}
             className="border rounded px-3 py-2"
+            required
           />
           <input
             type="text"
@@ -78,10 +136,36 @@ export default function ConnectionSettings() {
             onChange={(e) => setForm({ ...form, username: e.target.value })}
             className="border rounded px-3 py-2"
           />
+          <input
+            type="password"
+            placeholder="Password"
+            value={form.password}
+            onChange={(e) => setForm({ ...form, password: e.target.value })}
+            className="border rounded px-3 py-2"
+          />
         </div>
-        <button type="submit" className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700">
-          Add Connection
-        </button>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={handleTest}
+            disabled={isLoading}
+            className="bg-gray-600 text-white px-4 py-2 rounded hover:bg-gray-700 disabled:opacity-50"
+          >
+            Test Connection
+          </button>
+          <button
+            type="submit"
+            disabled={isLoading}
+            className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 disabled:opacity-50"
+          >
+            Add Connection
+          </button>
+        </div>
+        {testResult && (
+          <div className={`text-sm ${testResult.success ? 'text-green-600' : 'text-red-600'}`}>
+            {testResult.message}
+          </div>
+        )}
       </form>
 
       <div className="space-y-2">
@@ -94,12 +178,12 @@ export default function ConnectionSettings() {
             <div className="space-x-2">
               <button
                 onClick={() => setActiveConnection(conn)}
-                className="text-blue-600 hover:underline"
+                className={`hover:underline ${activeConnection?.id === conn.id ? 'text-green-600 font-bold' : 'text-blue-600'}`}
               >
-                Connect
+                {activeConnection?.id === conn.id ? 'Active' : 'Connect'}
               </button>
               <button
-                onClick={() => removeConnection(conn.id)}
+                onClick={() => handleDelete(conn.id)}
                 className="text-red-600 hover:underline"
               >
                 Delete

@@ -1,6 +1,9 @@
 package model
 
-import "fmt"
+import (
+	"fmt"
+	"time"
+)
 
 // AppError represents a structured application error
 type AppError struct {
@@ -16,9 +19,11 @@ func (e *AppError) Error() string {
 // ToDTO converts AppError to ErrorDTO
 func (e *AppError) ToDTO() ErrorDTO {
 	return ErrorDTO{
-		Code:    e.Code,
-		Message: e.Message,
-		Detail:  e.Detail,
+		Code:      e.Code,
+		Message:   e.Message,
+		Detail:    e.Detail,
+		Timestamp: time.Now(),
+		Severity:  "error",
 	}
 }
 

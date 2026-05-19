@@ -24,7 +24,7 @@ func (r *ConnectionRepository) List() ([]model.ConnectionProfile, error) {
 		return nil, err
 	}
 
-	var profiles []model.ConnectionProfile
+	profiles := make([]model.ConnectionProfile, 0)
 	for _, id := range ids {
 		var p model.ConnectionProfile
 		if err := r.db.Load("connections", id, &p); err == nil {

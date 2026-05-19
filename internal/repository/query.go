@@ -25,7 +25,7 @@ func (r *QueryRepository) List(connectionID string, limit int) ([]model.QuerySes
 		return nil, err
 	}
 
-	var sessions []model.QuerySession
+	sessions := make([]model.QuerySession, 0)
 	for _, id := range ids {
 		var s model.QuerySession
 		if err := r.db.Load("queries", id, &s); err == nil && s.ConnectionID == connectionID {

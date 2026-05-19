@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 
-# NextGen Text2SQL Desktop v2.0.0 — Electron Application Launcher
-# Usage: bash scripts/start.sh [dev|build|test|open]
+# DataAgent Desktop — Wails v3 Application Launcher
+# Usage: bash scripts/start.sh [dev|build|test|run]
 #
-# This is a DESKTOP APPLICATION. It runs in its own native window.
-# It does NOT open in a web browser. It does NOT require a backend server.
+# This is a Wails v3 desktop application with a Go backend
+# and a React/Vite frontend. The frontend is embedded into
+# the Go binary at build time.
 
 set -euo pipefail
 
@@ -25,17 +26,20 @@ NC='\033[0m'
 print_header() {
     printf '%b\n' ""
     printf '%b\n' "${BOLD}${BLUE}╔══════════════════════════════════════════════════════╗${NC}"
-    printf '%b\n' "${BOLD}${BLUE}║${NC}  ${BOLD}NextGen Text2SQL Desktop${NC} v2.0.0 — Electron       ${BLUE}║${NC}"
+    printf '%b\n' "${BOLD}${BLUE}║${NC}  ${BOLD}DataAgent Desktop${NC} — Wails v3 Application        ${BLUE}║${NC}"
     printf '%b\n' "${BOLD}${BLUE}║${NC}  Natural Language Database Query Tool               ${BLUE}║${NC}"
     printf '%b\n' "${BOLD}${BLUE}╚══════════════════════════════════════════════════════╝${NC}"
     printf '%b\n' ""
-    printf '%b\n' "  ${CYAN}This is a desktop application.${NC}"
-    printf '%b\n' "  It opens in its own native window — not a browser."
+    printf '%b\n' "  ${CYAN}Go backend + React frontend (embedded)${NC}"
     printf '%b\n' ""
 }
 
 check_cmd() {
     command -v "$1" >/dev/null 2>&1
+}
+
+check_go() {
+    check_cmd go
 }
 
 check_node() {
@@ -46,117 +50,162 @@ check_npm() {
     check_cmd npm
 }
 
-check_deps() {
-    if [ ! -d "node_modules" ]; then
-        printf '%b\n' "${YELLOW}  ⚠ Dependencies missing. Installing...${NC}"
-        npm install --ignore-scripts --legacy-peer-deps
-        printf '%b\n' "${GREEN}  ✓ Dependencies installed${NC}"
-        printf '%b\n' ""
+validate_env() {
+    local missing=()
+
+    if ! check_go; then
+        missing+=("Go")
+    else
+        GO_VERSION=$(go version | awk '{print $3}')
+        printf '%b\n' "${GREEN}  ✓ ${GO_VERSION} found${NC}"
     fi
+
+    if ! check_node; then
+        missing+=("Node.js")
+    else
+        NODE_VERSION=$(node --version)
+        printf '%b\n' "${GREEN}  ✓ Node.js ${NODE_VERSION} found${NC}"
+    fi
+
+    if ! check_npm; then
+        missing+=("npm")
+    else
+        printf '%b\n' "${GREEN}  ✓ npm found${NC}"
+    fi
+
+    if [ ${#missing[@]} -gt 0 ]; then
+        printf '%b\n' ""
+        printf '%b\n' "${RED}✗ Missing required tools:${NC}"
+        for tool in "${missing[@]}"; do
+            printf '%b\n' "  • ${tool}"
+        done
+        printf '%b\n' ""
+        printf '%b\n' "  Install Go from https://go.dev/dl/"
+        printf '%b\n' "  Install Node.js from https://nodejs.org/"
+        exit 1
+    fi
+}
+
+build_frontend() {
+    printf '%b\n' "${CYAN}▶ Building frontend...${NC}"
+
+    if [ ! -d "frontend" ]; then
+        printf '%b\n' "${RED}✗ frontend directory not found.${NC}"
+        exit 1
+    fi
+
+    cd frontend
+
+    if [ ! -d "node_modules" ]; then
+        printf '%b\n' "${YELLOW}  ⚠ Frontend dependencies missing. Installing...${NC}"
+        npm install
+        printf '%b\n' "${GREEN}  ✓ Frontend dependencies installed${NC}"
+    fi
+
+    npm run build
+    cd ..
+
+    if [ ! -d "frontend/dist" ]; then
+        printf '%b\n' "${RED}✗ Frontend build failed: frontend/dist not found.${NC}"
+        exit 1
+    fi
+
+    printf '%b\n' "${GREEN}  ✓ Frontend built${NC}"
+    printf '%b\n' ""
 }
 
 dev_mode() {
     printf '%b\n' "${CYAN}▶ Development Mode${NC}"
     printf '%b\n' ""
 
-    check_deps
+    build_frontend
 
-    if [ ! -f "out/main/index.js" ]; then
-        printf '%b\n' "${YELLOW}  ⚠ No build found. Building first...${NC}"
+    # Prefer wails dev if available (provides hot reload)
+    if check_cmd wails; then
+        printf '%b\n' "${BLUE}  Launching with wails dev...${NC}"
         printf '%b\n' ""
-        npm run build
+        wails dev
+    else
+        printf '%b\n' "${YELLOW}  ⚠ wails CLI not found. Using go run . (no hot reload)${NC}"
+        printf '%b\n' "${BLUE}  Launching application...${NC}"
         printf '%b\n' ""
+        go run .
     fi
-
-    printf '%b\n' "${BLUE}  Launching Electron...${NC}"
-    printf '%b\n' "${YELLOW}  (Run 'npm run build' first if you need fresh code)${NC}"
-    printf '%b\n' ""
-    npx electron out/main/index.js
 }
 
 build_mode() {
     printf '%b\n' "${CYAN}▶ Build Mode${NC}"
     printf '%b\n' ""
 
-    check_deps
+    build_frontend
 
-    printf '%b\n' "${BLUE}  Building Electron application...${NC}"
+    printf '%b\n' "${BLUE}  Building Go binary...${NC}"
     printf '%b\n' ""
-    npm run build
+
+    mkdir -p build/bin
+
+    if check_cmd wails; then
+        wails build
+    else
+        go build -o build/bin/DataAgent-Desktop .
+    fi
+
     printf '%b\n' ""
     printf '%b\n' "${GREEN}✓ Build complete${NC}"
     printf '%b\n' ""
     printf '%b\n' "  ${BOLD}Output:${NC}"
-    printf '%b\n' "    out/main/       (main process)"
-    printf '%b\n' "    out/preload/    (preload scripts)"
-    printf '%b\n' "    out/renderer/   (renderer process)"
+    printf '%b\n' "    build/bin/       (application binary)"
+    printf '%b\n' "    frontend/dist/   (embedded frontend assets)"
 }
 
 test_mode() {
     printf '%b\n' "${CYAN}▶ Test Mode${NC}"
     printf '%b\n' ""
 
-    check_deps
-
-    printf '%b\n' "${BLUE}  Running test suite...${NC}"
-    printf '%b\n' ""
-    npm test
-}
-
-open_mode() {
-    printf '%b\n' "${CYAN}▶ Open Built Application${NC}"
-    printf '%b\n' ""
-
-    if [ ! -f "out/main/index.js" ]; then
-        printf '%b\n' "${YELLOW}  ⚠ No built application found.${NC}"
-        printf '%b\n' ""
-        printf '%b\n' "  Run ${BOLD}bash scripts/start.sh build${NC} first."
+    if [ -x "scripts/test.sh" ]; then
+        scripts/test.sh all
+    else
+        printf '%b\n' "${RED}✗ scripts/test.sh not found or not executable.${NC}"
         exit 1
     fi
+}
 
-    printf '%b\n' "${GREEN}  ✓ Found built application${NC}"
-    printf '%b\n' "${BLUE}  Launching...${NC}"
+run_mode() {
+    printf '%b\n' "${CYAN}▶ Run Built Application${NC}"
     printf '%b\n' ""
-    npx electron out/main/index.js
+
+    if [ ! -d "frontend/dist" ]; then
+        printf '%b\n' "${YELLOW}  ⚠ No frontend build found. Building first...${NC}"
+        printf '%b\n' ""
+        build_frontend
+    fi
+
+    printf '%b\n' "${BLUE}  Launching application...${NC}"
+    printf '%b\n' ""
+    go run .
 }
 
 print_usage() {
-    printf '%b\n' "Usage: bash scripts/start.sh [dev|build|test|open]"
+    printf '%b\n' "Usage: bash scripts/start.sh [dev|build|test|run]"
     printf '%b\n' ""
     printf '%b\n' "Commands:"
-    printf '%b\n' "  dev    Launch the built application (default)"
-    printf '%b\n' "  build  Build the Electron application for production"
-    printf '%b\n' "  test   Run the test suite"
-    printf '%b\n' "  open   Open the previously built application"
+    printf '%b\n' "  dev    Build frontend and run in development mode (default)"
+    printf '%b\n' "  build  Build frontend and compile production binary"
+    printf '%b\n' "  test   Run the full test suite"
+    printf '%b\n' "  run    Run the application (builds frontend if needed)"
     printf '%b\n' ""
     printf '%b\n' "Examples:"
     printf '%b\n' "  bash scripts/start.sh           # Start dev mode"
     printf '%b\n' "  bash scripts/start.sh dev       # Start dev mode"
-    printf '%b\n' "  bash scripts/start.sh build     # Build application"
-    printf '%b\n' "  bash scripts/start.sh test      # Run tests"
-    printf '%b\n' "  bash scripts/start.sh open      # Run built app"
+    printf '%b\n' "  bash scripts/start.sh build     # Build production binary"
+    printf '%b\n' "  bash scripts/start.sh test      # Run all tests"
+    printf '%b\n' "  bash scripts/start.sh run       # Run the application"
     printf '%b\n' ""
     printf '%b\n' "Requirements:"
-    printf '%b\n' "  • Node.js 16.13+"
+    printf '%b\n' "  • Go 1.26+"
+    printf '%b\n' "  • Node.js 18+"
     printf '%b\n' "  • npm"
     printf '%b\n' ""
-}
-
-# Validate environment
-validate_env() {
-    if ! check_node; then
-        printf '%b\n' "${RED}✗ Node.js is required but not installed.${NC}"
-        printf '%b\n' "  Install Node.js 16.13+ from https://nodejs.org/"
-        exit 1
-    fi
-
-    if ! check_npm; then
-        printf '%b\n' "${RED}✗ npm is required but not installed.${NC}"
-        exit 1
-    fi
-
-    NODE_VERSION=$(node --version | sed 's/v//')
-    printf '%b\n' "${GREEN}  ✓ Node.js ${NODE_VERSION} found${NC}"
 }
 
 # Main
@@ -175,8 +224,8 @@ case "$MODE" in
     test)
         test_mode
         ;;
-    open|run)
-        open_mode
+    run|open)
+        run_mode
         ;;
     help|--help|-h)
         print_usage

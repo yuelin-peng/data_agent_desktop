@@ -3,7 +3,10 @@ import { describe, test, expect, vi } from 'vitest'
 // Track registered handlers
 const registeredHandlers: string[] = []
 
-vi.mock('electron', () => ({
+vi.mock("wails", () => ({
+  EventsOn: vi.fn(),
+  EventsOff: vi.fn(),
+})) => ({
   ipcMain: {
     handle: vi.fn((channel: string) => {
       registeredHandlers.push(channel)

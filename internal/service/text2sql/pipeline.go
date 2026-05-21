@@ -1,0 +1,264 @@
+package text2sql
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"time"
+
+	"github.com/dataagent/desktop/internal/service/text2sql/pkg/events"
+)
+
+// LLMGeneratorInterface defines the contract for SQL generation
+type LLMGeneratorInterface interface {
+	Generate(ctx context.Context, dialect string, query string, schemas map[string]string) (string, error)
+	GenerateWithContext(ctx context.Context, dialect string, query string, schemas map[string]string, context string) (string, error)
+}
+
+// Pipeline handles the Text2SQL execution pipeline
+type Pipeline struct {
+	cfg           *Config
+	discovery     *DiscoveryEngine
+	llm           LLMGeneratorInterface
+	security      *SecurityAudit
+	selfCorrect   *SelfCorrection
+	streamManager *StreamManager
+	queryCache    *QueryCache
+	auditLogger   *AuditLogger
+}
+
+// NewPipeline creates a new pipeline
+func NewPipeline(cfg *Config, sm *StreamManager) *Pipeline {
+	return &Pipeline{
+		cfg:           cfg,
+		discovery:     NewDiscoveryEngine(cfg),
+		llm:           NewLLMGenerator(cfg),
+		security:      NewSecurityAudit(cfg),
+		selfCorrect:   NewSelfCorrection(cfg),
+		streamManager: sm,
+		queryCache:    NewQueryCache(100),
+		auditLogger:   NewAuditLogger(cfg),
+	}
+}
+
+// Execute runs the full Text2SQL pipeline
+// Note: The caller must create the session stream BEFORE calling Execute
+func (p *Pipeline) Execute(ctx context.Context, sessionID string, db *sql.DB, dialect string, query string) {
+	fmt.Printf("[Pipeline] Execute started: session=%s dialect=%s query=%s\n", sessionID, dialect, query)
+	startTime := time.Now()
+	// Session is created by the caller (e.g., Text2SqlExecute) so the event forwarder
+	// can subscribe before pipeline starts emitting events
+	defer func() {
+		fmt.Printf("[Pipeline] Execute finished: session=%s\n", sessionID)
+		p.streamManager.CloseSession(sessionID)
+	}()
+
+	// Log pipeline start
+	p.auditLogger.LogPipelineStart(sessionID, query, dialect)
+
+	// Stage 1: Input validation
+	fmt.Printf("[Pipeline] Stage 1: Input validation\n")
+	p.emitStatus(sessionID, "input", "Processing query...")
+
+	if len(query) == 0 || len(query) > 2048 {
+		p.emitError(sessionID, 400, "Invalid query", "Query must be between 1 and 2048 characters")
+		p.emitComplete(sessionID, "error", time.Since(startTime).Milliseconds())
+		p.auditLogger.LogPipelineComplete(sessionID, "error", time.Since(startTime).Milliseconds(), "")
+		return
+	}
+
+	// Check cache
+	if db != nil {
+		// We can't easily get connection string here, so skip cache for now
+		// In production, we'd use a connection identifier
+	}
+
+	// Stage 2: Discovery
+	fmt.Printf("[Pipeline] Stage 2: Discovery\n")
+	p.emitStatus(sessionID, "discovery", "Analyzing database schema...")
+
+	// Build topology if needed
+	fmt.Printf("[Pipeline] Building topology...\n")
+	if err := p.discovery.BuildTopology(ctx, db, dialect); err != nil {
+		fmt.Printf("[Pipeline] BuildTopology failed: %v\n", err)
+		p.emitError(sessionID, 500, "Schema analysis failed", err.Error())
+		p.emitComplete(sessionID, "error", time.Since(startTime).Milliseconds())
+		p.auditLogger.LogPipelineComplete(sessionID, "error", time.Since(startTime).Milliseconds(), "")
+		return
+	}
+	fmt.Printf("[Pipeline] Topology built successfully\n")
+
+	fmt.Printf("[Pipeline] Running discovery...\n")
+	discoverResult, err := p.discovery.Discover(query)
+	if err != nil {
+		fmt.Printf("[Pipeline] Discover failed: %v\n", err)
+		p.emitError(sessionID, 404, "No relevant tables found", err.Error())
+		p.emitComplete(sessionID, "error", time.Since(startTime).Milliseconds())
+		p.auditLogger.LogPipelineComplete(sessionID, "error", time.Since(startTime).Milliseconds(), "")
+		return
+	}
+	fmt.Printf("[Pipeline] Discovery found tables: %v\n", discoverResult.Tables)
+
+	p.streamManager.EmitTables(sessionID, discoverResult.Tables, discoverResult.MatchScores)
+
+	// Stage 3: Generation
+	fmt.Printf("[Pipeline] Stage 3: LLM Generation\n")
+	p.emitStatus(sessionID, "generation", "Generating SQL...")
+
+	schemas := p.getSchemas(discoverResult.Tables)
+	fmt.Printf("[Pipeline] Calling LLM.Generate with %d schemas...\n", len(schemas))
+	generatedSql, err := p.llm.Generate(ctx, dialect, query, schemas)
+	if err != nil {
+		fmt.Printf("[Pipeline] LLM.Generate failed: %v\n", err)
+		p.emitError(sessionID, 502, "SQL generation failed", err.Error())
+		p.emitComplete(sessionID, "error", time.Since(startTime).Milliseconds())
+		p.auditLogger.LogPipelineComplete(sessionID, "error", time.Since(startTime).Milliseconds(), "")
+		return
+	}
+	fmt.Printf("[Pipeline] Generated SQL: %s\n", generatedSql)
+
+	p.streamManager.EmitSQL(sessionID, generatedSql, false)
+
+	// Stage 4: Security Audit
+	fmt.Printf("[Pipeline] Stage 4: Security Audit\n")
+	p.emitStatus(sessionID, "audit", "Running security audit...")
+
+	auditResult := p.security.Audit(generatedSql)
+	if !auditResult.Passed {
+		p.emitError(sessionID, 403, "Security violation", auditResult.Violation)
+		p.emitComplete(sessionID, "rejected", time.Since(startTime).Milliseconds())
+		p.auditLogger.LogSecurityEvent(sessionID, "blocked", generatedSql, auditResult.Violation)
+		p.auditLogger.LogPipelineComplete(sessionID, "rejected", time.Since(startTime).Milliseconds(), generatedSql)
+		return
+	}
+
+	if auditResult.ModifiedSQL != "" {
+		generatedSql = auditResult.ModifiedSQL
+		p.streamManager.EmitSQL(sessionID, generatedSql, true)
+		p.auditLogger.LogSecurityEvent(sessionID, "modified", generatedSql, "LIMIT injected")
+	}
+
+	// Stage 5: Execution with self-correction
+	fmt.Printf("[Pipeline] Stage 5: Execution\n")
+	var result *events.ResultPayload
+	attempt := 0
+
+	for {
+		p.emitStatus(sessionID, "execution", "Executing query...")
+
+		result, err = p.executeQuery(ctx, db, generatedSql)
+		if err == nil {
+			break
+		}
+
+		attempt++
+		if !p.selfCorrect.CanRetry(attempt) {
+			p.emitError(sessionID, 509, "Max retries exceeded", p.selfCorrect.ExtractErrorMessage(err))
+			p.emitComplete(sessionID, "error", time.Since(startTime).Milliseconds())
+			p.auditLogger.LogPipelineComplete(sessionID, "error", time.Since(startTime).Milliseconds(), generatedSql)
+			return
+		}
+
+		p.emitStatus(sessionID, "self-correction", fmt.Sprintf("Attempting to fix SQL (attempt %d/%d)...", attempt, p.cfg.Execution.MaxRetries))
+
+		context := p.selfCorrect.BuildCorrectionPrompt(generatedSql, err.Error())
+		correctedSQL, genErr := p.llm.GenerateWithContext(ctx, dialect, query, schemas, context)
+		if genErr != nil {
+			p.emitError(sessionID, 502, "Correction failed", genErr.Error())
+			continue
+		}
+
+		auditResult = p.security.Audit(correctedSQL)
+		if !auditResult.Passed {
+			p.emitError(sessionID, 403, "Corrected SQL rejected", auditResult.Violation)
+			continue
+		}
+
+		generatedSql = auditResult.ModifiedSQL
+		if generatedSql == "" {
+			generatedSql = correctedSQL
+		}
+	}
+
+	// Stage 6: Result
+	fmt.Printf("[Pipeline] Stage 6: Emitting result\n")
+	p.streamManager.EmitResult(sessionID, *result)
+	p.emitComplete(sessionID, "success", time.Since(startTime).Milliseconds())
+	p.auditLogger.LogPipelineComplete(sessionID, "success", time.Since(startTime).Milliseconds(), generatedSql)
+}
+
+func (p *Pipeline) executeQuery(ctx context.Context, db *sql.DB, sql string) (*events.ResultPayload, error) {
+	if db == nil {
+		return nil, fmt.Errorf("database connection is nil")
+	}
+
+	start := time.Now()
+
+	rows, err := db.QueryContext(ctx, sql)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	columns, err := rows.Columns()
+	if err != nil {
+		return nil, err
+	}
+
+	var headers []events.ColumnHeader
+	for _, col := range columns {
+		headers = append(headers, events.ColumnHeader{
+			Key:         col,
+			DisplayName: col,
+			DataType:    "string",
+		})
+	}
+
+	var resultRows []map[string]interface{}
+	for rows.Next() {
+		values := make([]interface{}, len(columns))
+		valuePtrs := make([]interface{}, len(columns))
+		for i := range values {
+			valuePtrs[i] = &values[i]
+		}
+
+		if err := rows.Scan(valuePtrs...); err != nil {
+			continue
+		}
+
+		row := make(map[string]interface{})
+		for i, col := range columns {
+			row[col] = values[i]
+		}
+		resultRows = append(resultRows, row)
+	}
+
+	return &events.ResultPayload{
+		Headers:         headers,
+		Rows:            resultRows,
+		ExecutionTimeMs: time.Since(start).Milliseconds(),
+		HasMore:         len(resultRows) >= p.cfg.Security.MaxRows,
+	}, nil
+}
+
+func (p *Pipeline) getSchemas(tables []string) map[string]string {
+	schemas := make(map[string]string)
+	for _, name := range tables {
+		if schema := p.discovery.GetTableSchema(name); schema != "" {
+			schemas[name] = schema
+		}
+	}
+	return schemas
+}
+
+func (p *Pipeline) emitStatus(sessionID string, stage string, message string) {
+	p.streamManager.EmitStatus(sessionID, stage, message)
+}
+
+func (p *Pipeline) emitError(sessionID string, code int, message string, detail string) {
+	p.streamManager.EmitError(sessionID, code, message, detail)
+}
+
+func (p *Pipeline) emitComplete(sessionID string, status string, durationMs int64) {
+	p.streamManager.EmitComplete(sessionID, status, durationMs)
+}

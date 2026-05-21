@@ -1,0 +1,167 @@
+package core
+
+import (
+	"encoding/json"
+	"sync"
+
+	"github.com/dataagent/desktop/go-text2sql/pkg/events"
+)
+
+// StreamManager handles per-session event streaming
+type StreamManager struct {
+	mu       sync.RWMutex
+	sessions map[string]*SessionStream
+}
+
+// SessionStream represents an active pipeline stream
+type SessionStream struct {
+	SessionID string
+	EventCh   chan events.StreamEvent
+	DoneCh    chan struct{}
+}
+
+// NewStreamManager creates a new stream manager
+func NewStreamManager() *StreamManager {
+	return &StreamManager{
+		sessions: make(map[string]*SessionStream),
+	}
+}
+
+// CreateSession creates a new session stream
+func (sm *StreamManager) CreateSession(sessionID string) *SessionStream {
+	sm.mu.Lock()
+	defer sm.mu.Unlock()
+
+	stream := &SessionStream{
+		SessionID: sessionID,
+		EventCh:   make(chan events.StreamEvent, 100),
+		DoneCh:    make(chan struct{}),
+	}
+	sm.sessions[sessionID] = stream
+	return stream
+}
+
+// GetSession retrieves a session stream
+func (sm *StreamManager) GetSession(sessionID string) (*SessionStream, bool) {
+	sm.mu.RLock()
+	defer sm.mu.RUnlock()
+
+	stream, ok := sm.sessions[sessionID]
+	return stream, ok
+}
+
+// Emit sends an event to a session
+func (sm *StreamManager) Emit(sessionID string, event events.StreamEvent) bool {
+	sm.mu.RLock()
+	stream, ok := sm.sessions[sessionID]
+	sm.mu.RUnlock()
+
+	if !ok {
+		return false
+	}
+
+	select {
+	case stream.EventCh <- event:
+		return true
+	case <-stream.DoneCh:
+		return false
+	default:
+		// Channel full, drop event
+		return false
+	}
+}
+
+// CloseSession closes and removes a session
+func (sm *StreamManager) CloseSession(sessionID string) {
+	sm.mu.Lock()
+	defer sm.mu.Unlock()
+
+	if stream, ok := sm.sessions[sessionID]; ok {
+		close(stream.DoneCh)
+		close(stream.EventCh)
+		delete(sm.sessions, sessionID)
+	}
+}
+
+// ActiveCount returns the number of active sessions
+func (sm *StreamManager) ActiveCount() int {
+	sm.mu.RLock()
+	defer sm.mu.RUnlock()
+	return len(sm.sessions)
+}
+
+// EmitStatus emits a status event
+func (sm *StreamManager) EmitStatus(sessionID string, stage string, message string) {
+	payload, _ := json.Marshal(events.StatusPayload{
+		Stage:   stage,
+		Message: message,
+	})
+	sm.Emit(sessionID, events.StreamEvent{
+		SessionID: sessionID,
+		Event:     "status",
+		Payload:   payload,
+	})
+}
+
+// EmitTables emits a tables event
+func (sm *StreamManager) EmitTables(sessionID string, tables []string, matchScores map[string]float64) {
+	payload, _ := json.Marshal(events.TablesPayload{
+		Tables:      tables,
+		MatchScores: matchScores,
+	})
+	sm.Emit(sessionID, events.StreamEvent{
+		SessionID: sessionID,
+		Event:     "tables",
+		Payload:   payload,
+	})
+}
+
+// EmitSQL emits a sql event
+func (sm *StreamManager) EmitSQL(sessionID string, sql string, modified bool) {
+	payload, _ := json.Marshal(events.SqlPayload{
+		SQL:      sql,
+		Modified: modified,
+	})
+	sm.Emit(sessionID, events.StreamEvent{
+		SessionID: sessionID,
+		Event:     "sql",
+		Payload:   payload,
+	})
+}
+
+// EmitResult emits a result event
+func (sm *StreamManager) EmitResult(sessionID string, result events.ResultPayload) {
+	payload, _ := json.Marshal(result)
+	sm.Emit(sessionID, events.StreamEvent{
+		SessionID: sessionID,
+		Event:     "result",
+		Payload:   payload,
+	})
+}
+
+// EmitError emits an error event
+func (sm *StreamManager) EmitError(sessionID string, code int, message string, detail string) {
+	payload, _ := json.Marshal(events.ErrorPayload{
+		Code:    code,
+		Message: message,
+		Detail:  detail,
+	})
+	sm.Emit(sessionID, events.StreamEvent{
+		SessionID: sessionID,
+		Event:     "error",
+		Payload:   payload,
+	})
+}
+
+// EmitComplete emits a complete event
+func (sm *StreamManager) EmitComplete(sessionID string, status string, durationMs int64) {
+	payload, _ := json.Marshal(events.CompletePayload{
+		Status:               status,
+		TotalExecutionTimeMs: durationMs,
+	})
+	sm.Emit(sessionID, events.StreamEvent{
+		SessionID: sessionID,
+		Event:     "complete",
+		Payload:   payload,
+	})
+}

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useConnectionStore } from '../stores/connectionStore'
+import * as App from '../lib/bindings'
 
 export default function ConnectionSettings() {
   const { connections, setConnections, activeConnection, setActiveConnection } = useConnectionStore()
@@ -21,10 +22,11 @@ export default function ConnectionSettings() {
 
   const loadConnections = async () => {
     try {
-      const list = await window.go.main.App.ConnectionList()
+      const list = await App.ConnectionList()
       setConnections(list)
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to load connections:', err)
+      alert(err.message)
     }
   }
 
@@ -32,7 +34,7 @@ export default function ConnectionSettings() {
     e.preventDefault()
     setIsLoading(true)
     try {
-      const newConn = await window.go.main.App.ConnectionCreate({
+      const newConn = await App.ConnectionCreate({
         name: form.name,
         dbType: form.dbType,
         host: form.host,
@@ -40,7 +42,7 @@ export default function ConnectionSettings() {
         databaseName: form.databaseName,
         username: form.username,
         password: form.password,
-      })
+      } as any)
       setConnections([...connections, newConn])
       setForm({ name: '', dbType: 'mysql', host: '', port: '', databaseName: '', username: '', password: '' })
     } catch (err: any) {
@@ -54,7 +56,7 @@ export default function ConnectionSettings() {
     setTestResult(null)
     setIsLoading(true)
     try {
-      const result = await window.go.main.App.ConnectionTest({
+      const result = await App.ConnectionTest({
         name: form.name,
         dbType: form.dbType,
         host: form.host,
@@ -62,7 +64,7 @@ export default function ConnectionSettings() {
         databaseName: form.databaseName,
         username: form.username,
         password: form.password,
-      })
+      } as any)
       setTestResult({ message: result.message, success: result.success })
     } catch (err: any) {
       setTestResult({ message: err.message, success: false })
@@ -73,7 +75,7 @@ export default function ConnectionSettings() {
 
   const handleDelete = async (id: string) => {
     try {
-      await window.go.main.App.ConnectionDelete(id)
+      await App.ConnectionDelete(id)
       setConnections(connections.filter((c) => c.id !== id))
       if (activeConnection?.id === id) {
         setActiveConnection(null)

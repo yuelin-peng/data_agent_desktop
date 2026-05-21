@@ -1,26 +1,21 @@
 <!--
   Sync Impact Report
   ==================
-  Version Change: Initial creation (template) → 1.0.0
-  Modified Principles: All new — no prior principles existed
-    - Principle 1: Data Sovereignty (new)
-    - Principle 2: Business-Centric Design (new)
-    - Principle 3: Dual-Core Isolation (new)
-    - Principle 4: Integration Testing Standards (new)
-    - Principle 5: Security & Defense (new)
-    - Principle 6: Technical Evolution (new)
-  Added Sections:
-    - Core Principles (all 6)
-    - Deployment & Distribution Standards
-    - Development Workflow & Quality Gates
-    - Governance
-  Removed Sections: None
+  Version Change: 1.1.0 → 2.0.0
+  Modified Principles:
+    - Principle VI: Technical Evolution — restored Wails mandate, removed Electron exception
+  Added Sections: None
+  Removed Sections:
+    - Amendment 1: Electron Architecture (v2.0.0) — REMOVED per user directive
   Templates Requiring Updates:
-    - .specify/templates/plan-template.md — ✅ Verified; Constitution Check gate is generic
+    - .specify/templates/plan-template.md — ✅ Verified; no Electron-specific references
     - .specify/templates/spec-template.md — ✅ Verified; no outdated principle references
     - .specify/templates/tasks-template.md — ✅ Verified; task categorization is generic
     - .specify/templates/commands/*.md — ✅ Verified; directory is empty
+    - specs/005-text2sql-chat-skill/plan.md — ⚠️ NEEDS UPDATE: Change Electron references to Wails
+    - AGENTS.md — ⚠️ NEEDS UPDATE: Remove Electron references, restore Wails
   Follow-up TODOs:
+    - TODO(MIGRATION): Existing Electron codebase on branch 005-text2sql-chat-skill MUST be migrated to Wails architecture.
     - TODO(RATIFICATION_DATE): Original adoption date unknown; set when project is formally ratified
 -->
 
@@ -180,36 +175,6 @@ Versions follow semantic versioning applied to governance:
   justified in the Complexity Tracking table of the implementation plan.
 - The constitution MUST be reviewed quarterly for relevance and accuracy.
 
-## Amendment 1: Electron Architecture (v2.0.0)
-
-**Approved**: 2026-05-17  
-**Principle Affected**: VI. Technical Evolution  
-**Scope**: v2.0.0 feature branch only; v1.x remains Go/Wails
-
-### Change
-
-Replace Principle VI technology mandates for v2.0.0:
-
-- **Node.js as the Core**: Core logic, database drivers, security auditing, and MCP lifecycle management are implemented in TypeScript running in the Electron main process.
-- **Electron as the Runtime**: The application ships as an Electron desktop app (main process + Chromium renderer) to enable native OS integration (safeStorage, window chrome) and native MCP SDK support.
-- **Web as the Interface**: The UI is built using React 18 + Vite for a SaaS-grade user experience.
-- **Standardized Protocol**: The system MUST adhere to the MCP (Model Context Protocol).
-
-### Dual-Core Isolation Mapping (Electron Equivalent)
-
-The architectural separation required by Principle III is preserved in v2.0.0 as follows:
-
-- `src/main/ipc/handlers/`: Thin IPC handler layer (equivalent to `internal/app` bindings).
-- `src/main/services/` or `src/main/db/`, `src/main/llm/`, `src/main/mcp/`: Pure business logic layers (equivalent to `internal/service`).
-- `src/renderer/`: UI state and presentation (equivalent to frontend).
-- **Rule**: No SQL execution, no LLM API calls, and no direct database access in `src/main/ipc/handlers/`. Handlers MUST delegate to service modules.
-
-### Migration Plan
-
-- v1.x Go/Wails codebase remains on `main` branch.
-- v2.0.0 Electron codebase lives on feature branch `002-nextgen-text2sql-v2`.
-- Post-release, `main` will be rebased to v2.0.0. v1.x archived to `release/v1.x`.
-
 ---
 
-**Version**: 1.1.0 | **Ratified**: 2026-05-17 | **Last Amended**: 2026-05-17
+**Version**: 2.0.0 | **Ratified**: 2026-05-17 | **Last Amended**: 2026-05-20

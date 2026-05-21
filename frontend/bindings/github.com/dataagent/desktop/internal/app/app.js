@@ -77,7 +77,7 @@ export function ConnectionDelete(id) {
 }
 
 /**
- * ConnectionGetSchema retrieves cached schema for a connection
+ * ConnectionGetSchema retrieves schema for a connection
  * @param {string} id
  * @returns {$CancellablePromise<{ [_ in string]?: any }>}
  */
@@ -424,6 +424,46 @@ export function SystemStatus() {
     return $Call.ByID(3061303258).then(/** @type {($result: any) => any} */(($result) => {
         return $$createType18($result);
     }));
+}
+
+/**
+ * Text2SqlBindings exposes Text2SQL methods to the frontend
+ * @returns {$CancellablePromise<void>}
+ */
+export function Text2SqlBindings() {
+    return $Call.ByID(81707850);
+}
+
+/**
+ * Text2SqlCancel cancels a running Text2SQL pipeline
+ * @param {string} sessionID
+ * @returns {$CancellablePromise<void>}
+ */
+export function Text2SqlCancel(sessionID) {
+    return $Call.ByID(2223827462, sessionID);
+}
+
+/**
+ * Text2SqlExecute starts a Text2SQL pipeline for the given query
+ * @param {string} sessionID
+ * @param {string} connectionID
+ * @param {string} query
+ * @returns {$CancellablePromise<void>}
+ */
+export function Text2SqlExecute(sessionID, connectionID, query) {
+    return $Call.ByID(2067774179, sessionID, connectionID, query);
+}
+
+/**
+ * Text2SqlLoadMore loads more results for a paginated query
+ * @param {string} sessionID
+ * @param {string} connectionID
+ * @param {string} sql
+ * @param {number} offset
+ * @returns {$CancellablePromise<void>}
+ */
+export function Text2SqlLoadMore(sessionID, connectionID, sql, offset) {
+    return $Call.ByID(410833401, sessionID, connectionID, sql, offset);
 }
 
 // Private type creation functions

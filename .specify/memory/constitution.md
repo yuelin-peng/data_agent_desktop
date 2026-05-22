@@ -1,22 +1,17 @@
 <!--
   Sync Impact Report
   ==================
-  Version Change: 1.1.0 → 2.0.0
-  Modified Principles:
-    - Principle VI: Technical Evolution — restored Wails mandate, removed Electron exception
-  Added Sections: None
-  Removed Sections:
-    - Amendment 1: Electron Architecture (v2.0.0) — REMOVED per user directive
+  Version Change: 2.0.0 → 2.1.0
+  Modified Principles: None
+  Added Sections:
+    - Principle VII: Combinatorial Prioritization
+  Removed Sections: None
   Templates Requiring Updates:
-    - .specify/templates/plan-template.md — ✅ Verified; no Electron-specific references
-    - .specify/templates/spec-template.md — ✅ Verified; no outdated principle references
-    - .specify/templates/tasks-template.md — ✅ Verified; task categorization is generic
-    - .specify/templates/commands/*.md — ✅ Verified; directory is empty
-    - specs/005-text2sql-chat-skill/plan.md — ⚠️ NEEDS UPDATE: Change Electron references to Wails
-    - AGENTS.md — ⚠️ NEEDS UPDATE: Remove Electron references, restore Wails
-  Follow-up TODOs:
-    - TODO(MIGRATION): Existing Electron codebase on branch 005-text2sql-chat-skill MUST be migrated to Wails architecture.
-    - TODO(RATIFICATION_DATE): Original adoption date unknown; set when project is formally ratified
+    - .specify/templates/spec-template.md — ⚠️ Updated: Replaced P1/P2/P3 with combinatorial priority dimensions
+    - .specify/templates/tasks-template.md — ⚠️ Updated: Replaced P1/P2/P3 with combinatorial priority dimensions
+    - .specify/templates/plan-template.md — ✅ Verified; no priority-specific references
+    - .specify/templates/commands/*.md — ✅ Verified; no outdated references
+  Follow-up TODOs: None
 -->
 
 # DataAgent-Desktop Constitution
@@ -126,6 +121,34 @@ Technology choices MUST balance immediate capability with future ecosystem compa
 **Rationale**: Go provides static binaries suitable for desktop distribution. Wails+Vite gives
 web UX without Electron bloat. MCP future-proofs against AI vendor lock-in.
 
+### VII. Combinatorial Prioritization
+
+Feature and task priority MUST be determined by evaluating multiple independent dimensions
+simultaneously, not by a single ordinal label:
+
+- **Priority Dimensions**: Every feature or user story MUST be scored across at least these
+  four axes:
+  1. **Business Value** (0–10): Revenue impact, user growth, or strategic alignment.
+  2. **User Urgency** (0–10): Frequency of request, severity of pain point, or time-sensitivity.
+  3. **Technical Risk** (0–10): Uncertainty of implementation, dependency fragility, or
+     integration complexity.
+  4. **Effort** (0–10): Estimated person-days or story points (inverted so lower effort = higher score).
+- **Combinatorial Score**: Compute a weighted composite (e.g., `(Value × 0.35) + (Urgency × 0.30)
+  + (Risk × 0.20) + (Effort × 0.15)`) to produce a ranked priority list. Weights MAY be tuned
+  per release cycle but MUST be documented.
+- **No Single P-Labels**: The legacy P1/P2/P3 labeling system is deprecated. Specifications
+  and tasks MUST use the dimension scores and composite rank instead.
+- **Dependency Override**: A lower-scored feature MAY be sequenced earlier if it unblocks
+  multiple higher-scored features. Such overrides MUST be explicitly justified in the
+  implementation plan's Complexity Tracking table.
+- **Re-evaluation**: Priorities MUST be recalculated at the start of each sprint or release
+  cycle using current data. A feature's score from three months ago is not binding.
+
+**Rationale**: Single-dimensional priority labels (P1/P2/P3) collapse nuanced trade-offs into
+arbitrary buckets, leading to misaligned roadmaps and neglected high-risk work. A combinatorial
+approach forces explicit discussion of value, risk, and cost, producing defensible, transparent
+priorities.
+
 ## Deployment & Distribution Standards
 
 - The application MUST ship as native installers (.exe for Windows, .dmg for macOS) with
@@ -158,7 +181,9 @@ DataAgent-Desktop project.
 2. The amendment MUST include a migration plan for existing code that violates the new rule.
 3. Amendments affecting Principles I–V require explicit approval. Amendments to Principle VI
    or procedural sections require team consensus.
-4. Once approved, the constitution version MUST be bumped and the Sync Impact Report updated.
+4. **Principle VII amendments** (weight changes, dimension additions/removals) require
+   team consensus and a retroactive re-score of the current backlog.
+5. Once approved, the constitution version MUST be bumped and the Sync Impact Report updated.
 
 ### Versioning Policy
 
@@ -177,4 +202,4 @@ Versions follow semantic versioning applied to governance:
 
 ---
 
-**Version**: 2.0.0 | **Ratified**: 2026-05-17 | **Last Amended**: 2026-05-20
+**Version**: 2.1.0 | **Ratified**: 2026-05-17 | **Last Amended**: 2026-05-23

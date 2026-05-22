@@ -25,21 +25,26 @@ description: "Task list template for feature implementation"
 - **Mobile**: `api/src/`, `ios/src/` or `android/src/`
 - Paths shown below assume single project - adjust based on plan.md structure
 
-<!-- 
+<!--
   ============================================================================
   IMPORTANT: The tasks below are SAMPLE TASKS for illustration purposes only.
-  
+
   The /speckit.tasks command MUST replace these with actual tasks based on:
-  - User stories from spec.md (with their priorities P1, P2, P3...)
+  - User stories from spec.md (ranked by combinatorial priority score)
   - Feature requirements from plan.md
   - Entities from data-model.md
   - Endpoints from contracts/
-  
+
   Tasks MUST be organized by user story so each story can be:
   - Implemented independently
   - Tested independently
   - Delivered as an MVP increment
-  
+
+  Priority follows Constitution Principle VII (Combinatorial Prioritization):
+  - Stories are ranked by composite score, not P1/P2/P3 labels.
+  - Execution order: highest composite score first.
+  - Dependency overrides MUST be documented in the plan's Complexity Tracking table.
+
   DO NOT keep these sample tasks in the generated tasks.md file.
   ============================================================================
 -->
@@ -73,9 +78,11 @@ Examples of foundational tasks (adjust based on your project):
 
 ---
 
-## Phase 3: User Story 1 - [Title] (Priority: P1) 🎯 MVP
+## Phase 3: User Story 1 - [Title] (Rank: #1) 🎯 MVP
 
 **Goal**: [Brief description of what this story delivers]
+
+**Composite Score**: [Value from spec.md]
 
 **Independent Test**: [How to verify this story works on its own]
 
@@ -99,9 +106,11 @@ Examples of foundational tasks (adjust based on your project):
 
 ---
 
-## Phase 4: User Story 2 - [Title] (Priority: P2)
+## Phase 4: User Story 2 - [Title] (Rank: #2)
 
 **Goal**: [Brief description of what this story delivers]
+
+**Composite Score**: [Value from spec.md]
 
 **Independent Test**: [How to verify this story works on its own]
 
@@ -121,9 +130,11 @@ Examples of foundational tasks (adjust based on your project):
 
 ---
 
-## Phase 5: User Story 3 - [Title] (Priority: P3)
+## Phase 5: User Story 3 - [Title] (Rank: #3)
 
 **Goal**: [Brief description of what this story delivers]
+
+**Composite Score**: [Value from spec.md]
 
 **Independent Test**: [How to verify this story works on its own]
 
@@ -167,14 +178,14 @@ Examples of foundational tasks (adjust based on your project):
 - **Foundational (Phase 2)**: Depends on Setup completion - BLOCKS all user stories
 - **User Stories (Phase 3+)**: All depend on Foundational phase completion
   - User stories can then proceed in parallel (if staffed)
-  - Or sequentially in priority order (P1 → P2 → P3)
+  - Or sequentially in rank order (#1 → #2 → #3) by composite score
 - **Polish (Final Phase)**: Depends on all desired user stories being complete
 
 ### User Story Dependencies
 
-- **User Story 1 (P1)**: Can start after Foundational (Phase 2) - No dependencies on other stories
-- **User Story 2 (P2)**: Can start after Foundational (Phase 2) - May integrate with US1 but should be independently testable
-- **User Story 3 (P3)**: Can start after Foundational (Phase 2) - May integrate with US1/US2 but should be independently testable
+- **User Story 1 (Rank #1)**: Can start after Foundational (Phase 2) - No dependencies on other stories
+- **User Story 2 (Rank #2)**: Can start after Foundational (Phase 2) - May integrate with US1 but should be independently testable
+- **User Story 3 (Rank #3)**: Can start after Foundational (Phase 2) - May integrate with US1/US2 but should be independently testable
 
 ### Within Each User Story
 
@@ -182,7 +193,7 @@ Examples of foundational tasks (adjust based on your project):
 - Models before services
 - Services before endpoints
 - Core implementation before integration
-- Story complete before moving to next priority
+- Story complete before moving to next rank
 
 ### Parallel Opportunities
 

@@ -19,9 +19,9 @@ type LLMConfig struct {
 
 // DiscoveryConfig configures table discovery
 type DiscoveryConfig struct {
-	MaxCandidateTables   int     `yaml:"max_candidate_tables"`
-	FuzzyMatchThreshold  float64 `yaml:"fuzzy_match_threshold"`
-	ExpandForeignKeys    bool    `yaml:"expand_foreign_keys"`
+	MaxCandidateTables  int     `yaml:"max_candidate_tables"`
+	FuzzyMatchThreshold float64 `yaml:"fuzzy_match_threshold"`
+	ExpandForeignKeys   bool    `yaml:"expand_foreign_keys"`
 }
 
 // SecurityConfig configures security settings
@@ -44,7 +44,7 @@ func DefaultConfig() *Config {
 		LLM: LLMConfig{
 			Provider:    "ollama",
 			Endpoint:    "http://localhost:11434",
-			Model:       "codellama:7b-code",
+			Model:       "codellama:7b-instruct",
 			Temperature: 0.1,
 			MaxTokens:   2048,
 		},

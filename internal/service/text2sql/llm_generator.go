@@ -63,8 +63,14 @@ func (lg *LLMGenerator) Generate(ctx context.Context, dialect string, query stri
 		return "", fmt.Errorf("LLM generation failed: %w", err)
 	}
 
-	fmt.Println("get sql from llm:", completion)
-	return extractSQL(completion), nil
+	fmt.Printf("[LLM] Raw response length: %d\n", len(completion))
+	if len(strings.TrimSpace(completion)) == 0 {
+		return "", fmt.Errorf("LLM returned empty response. Please check: (1) Ollama is running, (2) model '%s' is pulled (run: ollama pull %s), (3) model has enough context window for the schema", lg.cfg.LLM.Model, lg.cfg.LLM.Model)
+	}
+
+	sql := extractSQL(completion)
+	fmt.Printf("[LLM] Extracted SQL: %s\n", sql)
+	return sql, nil
 }
 
 // GenerateWithContext generates SQL with additional context (for self-correction)
@@ -90,6 +96,9 @@ func (lg *LLMGenerator) GenerateWithContext(ctx context.Context, dialect string,
 		return "", fmt.Errorf("LLM generation failed: %w", err)
 	}
 
+	if len(strings.TrimSpace(completion)) == 0 {
+		return "", fmt.Errorf("LLM returned empty response during self-correction. Model may not be responding correctly")
+	}
 	return extractSQL(completion), nil
 }
 

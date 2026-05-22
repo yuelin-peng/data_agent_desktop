@@ -109,22 +109,19 @@ func TestPipeline_WithMockedTopology(t *testing.T) {
 	sessionID := "test-session-mock"
 	ctx := context.Background()
 
+	// Create session before Execute (as the real caller does)
+	sm.CreateSession(sessionID)
+
 	var collected []events.StreamEvent
 	var collectedMu sync.Mutex
 	eventsDone := make(chan struct{})
 
-	// Start collector goroutine that polls for session creation
+	// Start collector goroutine
 	go func() {
 		defer close(eventsDone)
-		// Poll until Execute creates the session
-		var stream *SessionStream
-		for {
-			var ok bool
-			stream, ok = sm.GetSession(sessionID)
-			if ok {
-				break
-			}
-			time.Sleep(5 * time.Millisecond)
+		stream, ok := sm.GetSession(sessionID)
+		if !ok {
+			return
 		}
 
 		for event := range stream.EventCh {

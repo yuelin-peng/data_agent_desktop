@@ -3,7 +3,6 @@ package text2sql
 import (
 	"strings"
 	"testing"
-
 )
 
 func TestSecurityAudit_LimitInjection(t *testing.T) {
@@ -45,6 +44,18 @@ func TestSecurityAudit_LimitInjection(t *testing.T) {
 			shouldModify:  true,
 			expectedLimit: "LIMIT 100",
 		},
+		{
+			name:          "SELECT with trailing semicolon",
+			sql:           "SELECT COUNT(*) FROM users;",
+			shouldModify:  true,
+			expectedLimit: "LIMIT 100",
+		},
+		{
+			name:          "SELECT with trailing semicolon and whitespace",
+			sql:           "SELECT * FROM users; \n\t",
+			shouldModify:  true,
+			expectedLimit: "LIMIT 100",
+		},
 	}
 
 	for _, tt := range tests {
@@ -61,6 +72,10 @@ func TestSecurityAudit_LimitInjection(t *testing.T) {
 				}
 				if !strings.Contains(result.ModifiedSQL, tt.expectedLimit) {
 					t.Errorf("Expected modified SQL to contain %s, got: %s", tt.expectedLimit, result.ModifiedSQL)
+				}
+				// Ensure no semicolon before LIMIT (would create invalid SQL)
+				if strings.Contains(result.ModifiedSQL, "; LIMIT") {
+					t.Errorf("Modified SQL has semicolon before LIMIT (invalid syntax): %s", result.ModifiedSQL)
 				}
 			} else {
 				if result.ModifiedSQL != "" {

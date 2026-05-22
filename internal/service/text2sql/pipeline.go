@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/dataagent/desktop/internal/service/text2sql/pkg/events"
@@ -116,6 +117,13 @@ func (p *Pipeline) Execute(ctx context.Context, sessionID string, db *sql.DB, di
 		return
 	}
 	fmt.Printf("[Pipeline] Generated SQL: %s\n", generatedSql)
+
+	if strings.TrimSpace(generatedSql) == "" {
+		p.emitError(sessionID, 502, "SQL generation failed", "The AI model returned an empty response. Please check that Ollama is running and the model is properly loaded.")
+		p.emitComplete(sessionID, "error", time.Since(startTime).Milliseconds())
+		p.auditLogger.LogPipelineComplete(sessionID, "error", time.Since(startTime).Milliseconds(), "")
+		return
+	}
 
 	p.streamManager.EmitSQL(sessionID, generatedSql, false)
 

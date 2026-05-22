@@ -2,7 +2,6 @@ package text2sql
 
 import (
 	"testing"
-
 )
 
 func TestSecurityAudit_ForbiddenKeywords(t *testing.T) {
@@ -25,6 +24,10 @@ func TestSecurityAudit_ForbiddenKeywords(t *testing.T) {
 		{"CASE", "SELECT CASE WHEN id = 1 THEN 'one' ELSE 'other' END FROM users", true},
 		{"LOWERCASE drop", "drop table users", false},
 		{"MIXED Case Delete", "DeLeTe FROM users", false},
+		// False positives: these should PASS because the keyword is part of another word
+		{"deleted_at column", "SELECT * FROM articles WHERE deleted_at IS NULL", true},
+		{"is_deleted column", "SELECT * FROM users WHERE is_deleted = false", true},
+		{"deletion_reason column", "SELECT deletion_reason FROM logs", true},
 	}
 
 	for _, tt := range tests {

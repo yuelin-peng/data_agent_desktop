@@ -334,12 +334,18 @@ export const ChatPage: React.FC = () => {
             ))}
             
             {/* Live Pipeline Progress */}
-            {isProcessing && pipelineSteps.length > 0 && (
+            {pipelineSteps.length > 0 && (
               <div className="ml-12 animate-in fade-in slide-in-from-bottom-2 duration-300">
                 <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-4">
                   <div className="flex items-center gap-2 mb-4">
-                    <Loader2 size={16} className="animate-spin text-blue-500" />
-                    <span className="text-sm font-medium text-gray-700">Processing your query</span>
+                    {isProcessing ? (
+                      <Loader2 size={16} className="animate-spin text-blue-500" />
+                    ) : (
+                      <CheckCircle size={16} className="text-green-500" />
+                    )}
+                    <span className="text-sm font-medium text-gray-700">
+                      {isProcessing ? 'Processing your query' : 'Query process'}
+                    </span>
                   </div>
                   
                   <div className="space-y-2">

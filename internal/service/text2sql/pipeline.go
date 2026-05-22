@@ -12,8 +12,8 @@ import (
 
 // LLMGeneratorInterface defines the contract for SQL generation
 type LLMGeneratorInterface interface {
-	Generate(ctx context.Context, dialect string, query string, schemas map[string]string) (string, error)
-	GenerateWithContext(ctx context.Context, dialect string, query string, schemas map[string]string, context string) (string, error)
+	Generate(ctx context.Context, dialect string, query string, schemas map[string]string, dbInfo string) (string, error)
+	GenerateWithContext(ctx context.Context, dialect string, query string, schemas map[string]string, dbInfo string, context string) (string, error)
 }
 
 // Pipeline handles the Text2SQL execution pipeline
@@ -107,8 +107,9 @@ func (p *Pipeline) Execute(ctx context.Context, sessionID string, db *sql.DB, di
 	p.emitStatus(sessionID, "generation", "Generating SQL...")
 
 	schemas := p.getSchemas(discoverResult.Tables)
+	dbInfo := p.getDatabaseInfo(ctx, db, dialect)
 	fmt.Printf("[Pipeline] Calling LLM.Generate with %d schemas...\n", len(schemas))
-	generatedSql, err := p.llm.Generate(ctx, dialect, query, schemas)
+	generatedSql, err := p.llm.Generate(ctx, dialect, query, schemas, dbInfo)
 	if err != nil {
 		fmt.Printf("[Pipeline] LLM.Generate failed: %v\n", err)
 		p.emitError(sessionID, 502, "SQL generation failed", err.Error())
@@ -170,7 +171,7 @@ func (p *Pipeline) Execute(ctx context.Context, sessionID string, db *sql.DB, di
 		p.emitStatus(sessionID, "self-correction", fmt.Sprintf("Attempting to fix SQL (attempt %d/%d)...", attempt, p.cfg.Execution.MaxRetries))
 
 		context := p.selfCorrect.BuildCorrectionPrompt(generatedSql, err.Error())
-		correctedSQL, genErr := p.llm.GenerateWithContext(ctx, dialect, query, schemas, context)
+		correctedSQL, genErr := p.llm.GenerateWithContext(ctx, dialect, query, schemas, dbInfo, context)
 		if genErr != nil {
 			p.emitError(sessionID, 502, "Correction failed", genErr.Error())
 			continue
@@ -186,6 +187,7 @@ func (p *Pipeline) Execute(ctx context.Context, sessionID string, db *sql.DB, di
 		if generatedSql == "" {
 			generatedSql = correctedSQL
 		}
+		p.streamManager.EmitSQL(sessionID, generatedSql, true)
 	}
 
 	// Stage 6: Result
@@ -257,6 +259,37 @@ func (p *Pipeline) getSchemas(tables []string) map[string]string {
 		}
 	}
 	return schemas
+}
+
+func (p *Pipeline) getDatabaseInfo(ctx context.Context, db *sql.DB, dialect string) string {
+	if db == nil {
+		return fmt.Sprintf("Database: %s", dialect)
+	}
+
+	var dbName, version string
+	switch dialect {
+	case "postgres":
+		_ = db.QueryRowContext(ctx, "SELECT current_database(), version()").Scan(&dbName, &version)
+	case "mysql":
+		_ = db.QueryRowContext(ctx, "SELECT database(), version()").Scan(&dbName, &version)
+	case "sqlserver":
+		_ = db.QueryRowContext(ctx, "SELECT DB_NAME(), @@VERSION").Scan(&dbName, &version)
+	case "sqlite":
+		dbName = "sqlite"
+		_ = db.QueryRowContext(ctx, "SELECT sqlite_version()").Scan(&version)
+	}
+
+	if dbName == "" {
+		dbName = "unknown"
+	}
+	if version != "" {
+		// Truncate version to first line to keep it concise
+		if idx := strings.Index(version, "\n"); idx > 0 {
+			version = version[:idx]
+		}
+		return fmt.Sprintf("Database: %s (%s) - %s", dialect, dbName, version)
+	}
+	return fmt.Sprintf("Database: %s (%s)", dialect, dbName)
 }
 
 func (p *Pipeline) emitStatus(sessionID string, stage string, message string) {

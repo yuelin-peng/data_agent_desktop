@@ -6,17 +6,20 @@ import (
 )
 
 // Build creates a prompt for SQL generation
-func Build(dialect string, query string, schemas map[string]string) string {
+func Build(dialect string, query string, schemas map[string]string, dbInfo string) string {
 	var b strings.Builder
 
 	b.WriteString("You are an expert SQL query generator. Your task is to convert natural language questions into SQL queries.\n\n")
+	if dbInfo != "" {
+		b.WriteString("TARGET DATABASE: " + dbInfo + "\n\n")
+	}
 	b.WriteString("CRITICAL RULES:\n")
 	b.WriteString("- Generate ONLY SELECT queries\n")
 	b.WriteString("- NEVER use DELETE, DROP, UPDATE, INSERT, ALTER, TRUNCATE, or any data modification commands\n")
 	b.WriteString("- Use proper " + dialect + " syntax\n")
 	b.WriteString("- Include appropriate JOINs when multiple tables are needed\n")
 	b.WriteString("- Use table aliases for readability\n")
-	b.WriteString("- Return raw SQL only, no markdown, no explanations\n\n")
+	b.WriteString("- Return raw SQL only, no markdown, no explanations\n")
 
 	if len(schemas) > 0 {
 		b.WriteString("Available tables:\n")
@@ -33,17 +36,20 @@ func Build(dialect string, query string, schemas map[string]string) string {
 }
 
 // BuildWithContext creates a prompt with additional correction context
-func BuildWithContext(dialect string, query string, schemas map[string]string, context string) string {
+func BuildWithContext(dialect string, query string, schemas map[string]string, dbInfo string, context string) string {
 	var b strings.Builder
 
 	b.WriteString("You are an expert SQL query generator. Your task is to convert natural language questions into SQL queries.\n\n")
+	if dbInfo != "" {
+		b.WriteString("TARGET DATABASE: " + dbInfo + "\n\n")
+	}
 	b.WriteString("CRITICAL RULES:\n")
 	b.WriteString("- Generate ONLY SELECT queries\n")
 	b.WriteString("- NEVER use DELETE, DROP, UPDATE, INSERT, ALTER, TRUNCATE, or any data modification commands\n")
 	b.WriteString("- Use proper " + dialect + " syntax\n")
 	b.WriteString("- Include appropriate JOINs when multiple tables are needed\n")
 	b.WriteString("- Use table aliases for readability\n")
-	b.WriteString("- Return raw SQL only, no markdown, no explanations\n\n")
+	b.WriteString("- Return raw SQL only, no markdown, no explanations\n")
 
 	if len(schemas) > 0 {
 		b.WriteString("Available tables:\n")

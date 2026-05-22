@@ -18,11 +18,11 @@ type mockLLM struct {
 	err      error
 }
 
-func (m *mockLLM) Generate(ctx context.Context, dialect string, query string, schemas map[string]string) (string, error) {
+func (m *mockLLM) Generate(ctx context.Context, dialect string, query string, schemas map[string]string, dbInfo string) (string, error) {
 	return m.fixedSQL, m.err
 }
 
-func (m *mockLLM) GenerateWithContext(ctx context.Context, dialect string, query string, schemas map[string]string, context string) (string, error) {
+func (m *mockLLM) GenerateWithContext(ctx context.Context, dialect string, query string, schemas map[string]string, dbInfo string, context string) (string, error) {
 	return m.fixedSQL, m.err
 }
 

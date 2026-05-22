@@ -41,12 +41,12 @@ func (lg *LLMGenerator) initLLM() error {
 }
 
 // Generate creates SQL from natural language and schema context
-func (lg *LLMGenerator) Generate(ctx context.Context, dialect string, query string, schemas map[string]string) (string, error) {
+func (lg *LLMGenerator) Generate(ctx context.Context, dialect string, query string, schemas map[string]string, dbInfo string) (string, error) {
 	if err := lg.initLLM(); err != nil {
 		return "", err
 	}
 
-	promptText := prompt.Build(dialect, query, schemas)
+	promptText := prompt.Build(dialect, query, schemas, dbInfo)
 
 	// Add timeout to prevent hanging
 	genCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -74,12 +74,12 @@ func (lg *LLMGenerator) Generate(ctx context.Context, dialect string, query stri
 }
 
 // GenerateWithContext generates SQL with additional context (for self-correction)
-func (lg *LLMGenerator) GenerateWithContext(ctx context.Context, dialect string, query string, schemas map[string]string, correctionContext string) (string, error) {
+func (lg *LLMGenerator) GenerateWithContext(ctx context.Context, dialect string, query string, schemas map[string]string, dbInfo string, correctionContext string) (string, error) {
 	if err := lg.initLLM(); err != nil {
 		return "", err
 	}
 
-	promptText := prompt.BuildWithContext(dialect, query, schemas, correctionContext)
+	promptText := prompt.BuildWithContext(dialect, query, schemas, dbInfo, correctionContext)
 
 	// Add timeout to prevent hanging
 	genCtx, cancel := context.WithTimeout(ctx, 30*time.Second)

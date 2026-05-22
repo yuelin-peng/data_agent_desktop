@@ -4,14 +4,18 @@
   Version Change: 2.0.0 → 2.1.0
   Modified Principles: None
   Added Sections:
-    - Principle VII: Combinatorial Prioritization
+    - Principle VII: Combinatorial Priority Planning (new)
   Removed Sections: None
   Templates Requiring Updates:
-    - .specify/templates/spec-template.md — ⚠️ Updated: Replaced P1/P2/P3 with combinatorial priority dimensions
-    - .specify/templates/tasks-template.md — ⚠️ Updated: Replaced P1/P2/P3 with combinatorial priority dimensions
-    - .specify/templates/plan-template.md — ✅ Verified; no priority-specific references
-    - .specify/templates/commands/*.md — ✅ Verified; no outdated references
-  Follow-up TODOs: None
+    - .specify/templates/plan-template.md — ✅ Verified; already supports independent story decomposition
+    - .specify/templates/spec-template.md — ✅ Verified; already has P1/P2/P3 priority system and independent testable stories
+    - .specify/templates/tasks-template.md — ✅ Verified; already organizes tasks by user story for parallel execution
+    - .specify/templates/commands/*.md — ✅ Verified; directory does not exist
+    - specs/005-text2sql-chat-skill/plan.md — ⚠️ NEEDS UPDATE: Change Electron references to Wails (pre-existing)
+    - AGENTS.md — ⚠️ NEEDS UPDATE: Remove Electron references, restore Wails (pre-existing)
+  Follow-up TODOs:
+    - TODO(MIGRATION): Existing Electron codebase on branch 005-text2sql-chat-skill MUST be migrated to Wails architecture.
+    - TODO(RATIFICATION_DATE): Original adoption date unknown; set when project is formally ratified
 -->
 
 # DataAgent-Desktop Constitution
@@ -121,33 +125,26 @@ Technology choices MUST balance immediate capability with future ecosystem compa
 **Rationale**: Go provides static binaries suitable for desktop distribution. Wails+Vite gives
 web UX without Electron bloat. MCP future-proofs against AI vendor lock-in.
 
-### VII. Combinatorial Prioritization
+### VII. Combinatorial Priority Planning
 
-Feature and task priority MUST be determined by evaluating multiple independent dimensions
-simultaneously, not by a single ordinal label:
+Features and requirements MUST be decomposed into independently deliverable units that can be
+evaluated in combination:
 
-- **Priority Dimensions**: Every feature or user story MUST be scored across at least these
-  four axes:
-  1. **Business Value** (0–10): Revenue impact, user growth, or strategic alignment.
-  2. **User Urgency** (0–10): Frequency of request, severity of pain point, or time-sensitivity.
-  3. **Technical Risk** (0–10): Uncertainty of implementation, dependency fragility, or
-     integration complexity.
-  4. **Effort** (0–10): Estimated person-days or story points (inverted so lower effort = higher score).
-- **Combinatorial Score**: Compute a weighted composite (e.g., `(Value × 0.35) + (Urgency × 0.30)
-  + (Risk × 0.20) + (Effort × 0.15)`) to produce a ranked priority list. Weights MAY be tuned
-  per release cycle but MUST be documented.
-- **No Single P-Labels**: The legacy P1/P2/P3 labeling system is deprecated. Specifications
-  and tasks MUST use the dimension scores and composite rank instead.
-- **Dependency Override**: A lower-scored feature MAY be sequenced earlier if it unblocks
-  multiple higher-scored features. Such overrides MUST be explicitly justified in the
-  implementation plan's Complexity Tracking table.
-- **Re-evaluation**: Priorities MUST be recalculated at the start of each sprint or release
-  cycle using current data. A feature's score from three months ago is not binding.
+- **Independent Story Decomposition**: Every feature MUST be broken into user stories that are
+  independently implementable, testable, and deployable. No story should depend on another
+  story for its core value delivery.
+- **Combinatorial Evaluation**: When prioritizing, the team MUST evaluate combinations of
+  stories (not just individual priorities) to maximize value delivery. A lower-priority story
+  that unlocks multiple higher-priority stories may warrant earlier implementation.
+- **Parallel Execution Pathways**: The architecture MUST support parallel implementation of
+  independent stories. Dependencies between stories MUST be explicit and minimized.
+- **MVP Subset Validation**: For any proposed feature set, the team MUST be able to identify
+  the minimal viable subset that delivers end-to-end value. This subset becomes the P1
+  priority.
 
-**Rationale**: Single-dimensional priority labels (P1/P2/P3) collapse nuanced trade-offs into
-arbitrary buckets, leading to misaligned roadmaps and neglected high-risk work. A combinatorial
-approach forces explicit discussion of value, risk, and cost, producing defensible, transparent
-priorities.
+**Rationale**: Linear prioritization (P1 → P2 → P3) often misses synergies between features.
+A combinatorial approach ensures we optimize for value delivery speed, not just individual
+feature importance. Independent stories enable parallel development and faster feedback loops.
 
 ## Deployment & Distribution Standards
 
@@ -181,9 +178,7 @@ DataAgent-Desktop project.
 2. The amendment MUST include a migration plan for existing code that violates the new rule.
 3. Amendments affecting Principles I–V require explicit approval. Amendments to Principle VI
    or procedural sections require team consensus.
-4. **Principle VII amendments** (weight changes, dimension additions/removals) require
-   team consensus and a retroactive re-score of the current backlog.
-5. Once approved, the constitution version MUST be bumped and the Sync Impact Report updated.
+4. Once approved, the constitution version MUST be bumped and the Sync Impact Report updated.
 
 ### Versioning Policy
 

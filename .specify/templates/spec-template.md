@@ -8,19 +8,11 @@
 ## User Scenarios & Testing *(mandatory)*
 
 <!--
-  IMPORTANT: User stories should be PRIORITIZED using the combinatorial approach defined in
-  Constitution Principle VII. Each user story/journey must be INDEPENDENTLY TESTABLE — meaning
-  if you implement just ONE of them, you should still have a viable MVP that delivers value.
-
-  For each story, assign scores (0–10) across four dimensions:
-  - Business Value: Revenue impact, user growth, or strategic alignment.
-  - User Urgency: Frequency of request, severity of pain point, or time-sensitivity.
-  - Technical Risk: Uncertainty, dependency fragility, or integration complexity.
-  - Effort: Estimated person-days (inverted — lower effort = higher score).
-
-  Compute composite priority = (Value × 0.35) + (Urgency × 0.30) + (Risk × 0.20) + (Effort × 0.15).
-  Rank stories by composite score. Document dependency overrides explicitly.
-
+  IMPORTANT: User stories should be PRIORITIZED as user journeys ordered by importance.
+  Each user story/journey must be INDEPENDENTLY TESTABLE - meaning if you implement just ONE of them,
+  you should still have a viable MVP (Minimum Viable Product) that delivers value.
+  
+  Assign priorities (P1, P2, P3, etc.) to each story, where P1 is the most critical.
   Think of each story as a standalone slice of functionality that can be:
   - Developed independently
   - Tested independently
@@ -28,18 +20,11 @@
   - Demonstrated to users independently
 -->
 
-### User Story 1 - [Brief Title] (Rank: #1)
+### User Story 1 - [Brief Title] (Priority: P1)
 
 [Describe this user journey in plain language]
 
-**Priority Score**:
-| Dimension | Score (0–10) | Weight | Weighted |
-|-----------|-------------|--------|----------|
-| Business Value | [0–10] | 0.35 | [value] |
-| User Urgency | [0–10] | 0.30 | [value] |
-| Technical Risk | [0–10] | 0.20 | [value] |
-| Effort (inverted) | [0–10] | 0.15 | [value] |
-| **Composite** | — | **1.00** | **[total]** |
+**Why this priority**: [Explain the value and why it has this priority level]
 
 **Independent Test**: [Describe how this can be tested independently - e.g., "Can be fully tested by [specific action] and delivers [specific value]"]
 
@@ -50,18 +35,11 @@
 
 ---
 
-### User Story 2 - [Brief Title] (Rank: #2)
+### User Story 2 - [Brief Title] (Priority: P2)
 
 [Describe this user journey in plain language]
 
-**Priority Score**:
-| Dimension | Score (0–10) | Weight | Weighted |
-|-----------|-------------|--------|----------|
-| Business Value | [0–10] | 0.35 | [value] |
-| User Urgency | [0–10] | 0.30 | [value] |
-| Technical Risk | [0–10] | 0.20 | [value] |
-| Effort (inverted) | [0–10] | 0.15 | [value] |
-| **Composite** | — | **1.00** | **[total]** |
+**Why this priority**: [Explain the value and why it has this priority level]
 
 **Independent Test**: [Describe how this can be tested independently]
 
@@ -71,18 +49,11 @@
 
 ---
 
-### User Story 3 - [Brief Title] (Rank: #3)
+### User Story 3 - [Brief Title] (Priority: P3)
 
 [Describe this user journey in plain language]
 
-**Priority Score**:
-| Dimension | Score (0–10) | Weight | Weighted |
-|-----------|-------------|--------|----------|
-| Business Value | [0–10] | 0.35 | [value] |
-| User Urgency | [0–10] | 0.30 | [value] |
-| Technical Risk | [0–10] | 0.20 | [value] |
-| Effort (inverted) | [0–10] | 0.15 | [value] |
-| **Composite** | — | **1.00** | **[total]** |
+**Why this priority**: [Explain the value and why it has this priority level]
 
 **Independent Test**: [Describe how this can be tested independently]
 
@@ -92,7 +63,7 @@
 
 ---
 
-[Add more user stories as needed, each with a priority score table and composite rank]
+[Add more user stories as needed, each with an assigned priority]
 
 ### Edge Cases
 

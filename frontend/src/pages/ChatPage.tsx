@@ -10,6 +10,11 @@ interface ChatMessage {
   result?: any
   error?: any
   createdAt: number
+  // Pipeline process info for history
+  pipelineSteps?: PipelineStep[]
+  discoveredTables?: string[]
+  generatedSQL?: string
+  currentError?: string | null
 }
 
 interface PipelineStep {
@@ -33,6 +38,9 @@ export const ChatPage: React.FC = () => {
   const activeSessionRef = useRef<string>('')
   const pollIntervalRef = useRef<ReturnType<typeof setInterval>>()
   const generatedSQLRef = useRef<string>('')
+  const pipelineStepsRef = useRef<PipelineStep[]>([])
+  const discoveredTablesRef = useRef<string[]>([])
+  const currentErrorRef = useRef<string | null>(null)
 
   useEffect(() => {
     loadConnections()
@@ -45,10 +53,22 @@ export const ChatPage: React.FC = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, pipelineSteps, generatedSQL])
 
-  // Keep ref in sync with state so processEvents always reads latest value
+  // Keep refs in sync with state so processEvents and message creation always read latest values
   useEffect(() => {
     generatedSQLRef.current = generatedSQL
   }, [generatedSQL])
+
+  useEffect(() => {
+    pipelineStepsRef.current = pipelineSteps
+  }, [pipelineSteps])
+
+  useEffect(() => {
+    discoveredTablesRef.current = discoveredTables
+  }, [discoveredTables])
+
+  useEffect(() => {
+    currentErrorRef.current = currentError
+  }, [currentError])
 
   const loadConnections = async () => {
     try {
@@ -97,7 +117,11 @@ export const ChatPage: React.FC = () => {
               content: `Query executed successfully in ${executionTime}ms. Found ${rowCount} result${rowCount !== 1 ? 's' : ''}.`,
               sql: generatedSQLRef.current,
               result,
-              createdAt: Date.now()
+              createdAt: Date.now(),
+              pipelineSteps: [...pipelineStepsRef.current],
+              discoveredTables: [...discoveredTablesRef.current],
+              generatedSQL: generatedSQLRef.current,
+              currentError: currentErrorRef.current
             }
           ])
           break
@@ -114,7 +138,11 @@ export const ChatPage: React.FC = () => {
               id: crypto.randomUUID(),
               role: 'system',
               content: `Error: ${errorMsg}${errorDetail ? ` (${errorDetail})` : ''}`,
-              createdAt: Date.now()
+              createdAt: Date.now(),
+              pipelineSteps: [...pipelineStepsRef.current],
+              discoveredTables: [...discoveredTablesRef.current],
+              generatedSQL: generatedSQLRef.current,
+              currentError: `${errorMsg}${errorDetail ? `: ${errorDetail}` : ''}`
             }
           ])
           break
@@ -141,6 +169,71 @@ export const ChatPage: React.FC = () => {
       }
     }, 300)
   }
+
+  const renderProcessPanel = (steps: PipelineStep[], tables: string[], sql: string | undefined, error: string | null | undefined, isLive: boolean) => (
+    <div className={`ml-12 ${isLive ? 'animate-in fade-in slide-in-from-bottom-2 duration-300' : 'mt-3'}`}>
+      <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-4">
+        <div className="flex items-center gap-2 mb-4">
+          {isLive && isProcessing ? (
+            <Loader2 size={16} className="animate-spin text-blue-500" />
+          ) : (
+            <CheckCircle size={16} className="text-green-500" />
+          )}
+          <span className="text-sm font-medium text-gray-700">
+            {isLive && isProcessing ? 'Processing your query' : 'Query process'}
+          </span>
+        </div>
+
+        <div className="space-y-2">
+          {steps.map((step, index) => (
+            <div key={step.id} className="flex items-center gap-3">
+              <div className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${
+                step.status === 'completed' ? 'bg-green-100 text-green-600' :
+                step.status === 'active' ? 'bg-blue-100 text-blue-600' :
+                step.status === 'error' ? 'bg-red-100 text-red-600' :
+                'bg-gray-100 text-gray-400'
+              }`}>
+                {step.status === 'completed' ? <CheckCircle size={14} /> : step.status === 'error' ? <AlertCircle size={14} /> : index + 1}
+              </div>
+              <div className="flex-1">
+                <div className={`text-sm ${step.status === 'active' ? 'font-medium text-gray-900' : 'text-gray-600'}`}>{step.label}</div>
+                {step.detail && <div className="text-xs text-gray-400">{step.detail}</div>}
+              </div>
+              {step.status === 'active' && isLive && isProcessing && <Loader2 size={14} className="animate-spin text-blue-500" />}
+            </div>
+          ))}
+        </div>
+
+        {tables.length > 0 && (
+          <div className="mt-4 pt-4 border-t border-gray-100">
+            <div className="text-xs font-medium text-gray-500 mb-2">Discovered Tables</div>
+            <div className="flex flex-wrap gap-1.5">
+              {tables.map(table => (
+                <span key={table} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 text-xs font-medium">
+                  <Table size={12} />{table}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {sql && (
+          <div className="mt-4 pt-4 border-t border-gray-100">
+            <div className="text-xs font-medium text-gray-500 mb-2">Generated SQL</div>
+            <div className="bg-gray-900 rounded-lg p-3 overflow-x-auto">
+              <pre className="text-xs font-mono text-green-400">{sql}</pre>
+            </div>
+          </div>
+        )}
+
+        {error && (
+          <div className="mt-4 p-3 bg-red-50 rounded-lg border border-red-100">
+            <div className="flex items-center gap-2 text-red-700 text-sm"><AlertCircle size={16} /><span>{error}</span></div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
 
   const updatePipelineStage = (stage: string, detail: string, isError = false) => {
     setPipelineSteps(prev => {
@@ -290,6 +383,14 @@ export const ChatPage: React.FC = () => {
                   </div>
                 )}
                 
+                {(message.pipelineSteps || message.generatedSQL || message.discoveredTables) && renderProcessPanel(
+                  message.pipelineSteps || [],
+                  message.discoveredTables || [],
+                  message.generatedSQL,
+                  message.currentError,
+                  false
+                )}
+
                 {message.result && (
                   <div className="ml-12 mt-3">
                     <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
@@ -332,72 +433,9 @@ export const ChatPage: React.FC = () => {
                 )}
               </div>
             ))}
-            
+
             {/* Live Pipeline Progress */}
-            {pipelineSteps.length > 0 && (
-              <div className="ml-12 animate-in fade-in slide-in-from-bottom-2 duration-300">
-                <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-4">
-                  <div className="flex items-center gap-2 mb-4">
-                    {isProcessing ? (
-                      <Loader2 size={16} className="animate-spin text-blue-500" />
-                    ) : (
-                      <CheckCircle size={16} className="text-green-500" />
-                    )}
-                    <span className="text-sm font-medium text-gray-700">
-                      {isProcessing ? 'Processing your query' : 'Query process'}
-                    </span>
-                  </div>
-                  
-                  <div className="space-y-2">
-                    {pipelineSteps.map((step, index) => (
-                      <div key={step.id} className="flex items-center gap-3">
-                        <div className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${
-                          step.status === 'completed' ? 'bg-green-100 text-green-600' :
-                          step.status === 'active' ? 'bg-blue-100 text-blue-600' :
-                          step.status === 'error' ? 'bg-red-100 text-red-600' :
-                          'bg-gray-100 text-gray-400'
-                        }`}>
-                          {step.status === 'completed' ? <CheckCircle size={14} /> : step.status === 'error' ? <AlertCircle size={14} /> : index + 1}
-                        </div>
-                        <div className="flex-1">
-                          <div className={`text-sm ${step.status === 'active' ? 'font-medium text-gray-900' : 'text-gray-600'}`}>{step.label}</div>
-                          {step.detail && <div className="text-xs text-gray-400">{step.detail}</div>}
-                        </div>
-                        {step.status === 'active' && <Loader2 size={14} className="animate-spin text-blue-500" />}
-                      </div>
-                    ))}
-                  </div>
-                  
-                  {discoveredTables.length > 0 && (
-                    <div className="mt-4 pt-4 border-t border-gray-100">
-                      <div className="text-xs font-medium text-gray-500 mb-2">Discovered Tables</div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {discoveredTables.map(table => (
-                          <span key={table} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 text-xs font-medium">
-                            <Table size={12} />{table}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                  
-                  {generatedSQL && (
-                    <div className="mt-4 pt-4 border-t border-gray-100">
-                      <div className="text-xs font-medium text-gray-500 mb-2">Generated SQL</div>
-                      <div className="bg-gray-900 rounded-lg p-3 overflow-x-auto">
-                        <pre className="text-xs font-mono text-green-400">{generatedSQL}</pre>
-                      </div>
-                    </div>
-                  )}
-                  
-                  {currentError && (
-                    <div className="mt-4 p-3 bg-red-50 rounded-lg border border-red-100">
-                      <div className="flex items-center gap-2 text-red-700 text-sm"><AlertCircle size={16} /><span>{currentError}</span></div>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
+            {pipelineSteps.length > 0 && renderProcessPanel(pipelineSteps, discoveredTables, generatedSQL, currentError, true)}
             
             <div ref={messagesEndRef} />
           </div>

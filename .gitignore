@@ -26,6 +26,7 @@ go.work.sum
 
 # env file
 .env
+.env.*
 
 # Node.js / Frontend
 node_modules/
@@ -51,6 +52,7 @@ release/
 
 # Wails (legacy v1.0)
 build/bin/
+bin/
 frontend/dist/
 frontend/node_modules/
 

@@ -82,8 +82,15 @@ declare global {
             status: string
             createdAt: string
           }>>
+          // Text2SQL bindings
+          Text2SqlExecute(sessionId: string, connectionId: string, query: string): Promise<void>
+          Text2SqlCancel(sessionId: string): Promise<void>
+          Text2SqlLoadMore(sessionId: string, connectionId: string, sql: string, offset: number): Promise<void>
         }
       }
     }
+    // Wails Events API
+    EventsOn(eventName: string, callback: (data?: any) => void): () => void
+    EventsOff(eventName: string): void
   }
 }

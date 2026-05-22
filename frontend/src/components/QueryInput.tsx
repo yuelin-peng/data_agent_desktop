@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQueryStore } from '../stores/queryStore'
 import { useConnectionStore } from '../stores/connectionStore'
+import * as App from '../lib/bindings'
 
 export default function QueryInput() {
   const [input, setInput] = useState('')
@@ -20,7 +21,7 @@ export default function QueryInput() {
     setIsLoading(true)
 
     try {
-      const result = await window.go.main.App.QueryExecute({
+      const result = await App.QueryExecute({
         connectionId: activeConnection.id,
         naturalLanguage: input,
         visualizationType: 'table',

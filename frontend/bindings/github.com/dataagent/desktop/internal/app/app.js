@@ -77,7 +77,7 @@ export function ConnectionDelete(id) {
 }
 
 /**
- * ConnectionGetSchema retrieves cached schema for a connection
+ * ConnectionGetSchema retrieves schema for a connection
  * @param {string} id
  * @returns {$CancellablePromise<{ [_ in string]?: any }>}
  */
@@ -426,6 +426,58 @@ export function SystemStatus() {
     }));
 }
 
+/**
+ * Text2SqlBindings exposes Text2SQL methods to the frontend
+ * @returns {$CancellablePromise<void>}
+ */
+export function Text2SqlBindings() {
+    return $Call.ByID(81707850);
+}
+
+/**
+ * Text2SqlCancel cancels a running Text2SQL pipeline
+ * @param {string} sessionID
+ * @returns {$CancellablePromise<void>}
+ */
+export function Text2SqlCancel(sessionID) {
+    return $Call.ByID(2223827462, sessionID);
+}
+
+/**
+ * Text2SqlExecute starts a Text2SQL pipeline for the given query
+ * @param {string} sessionID
+ * @param {string} connectionID
+ * @param {string} query
+ * @returns {$CancellablePromise<void>}
+ */
+export function Text2SqlExecute(sessionID, connectionID, query) {
+    return $Call.ByID(2067774179, sessionID, connectionID, query);
+}
+
+/**
+ * Text2SqlLoadMore loads more results for a paginated query
+ * @param {string} sessionID
+ * @param {string} connectionID
+ * @param {string} sql
+ * @param {number} offset
+ * @returns {$CancellablePromise<void>}
+ */
+export function Text2SqlLoadMore(sessionID, connectionID, sql, offset) {
+    return $Call.ByID(410833401, sessionID, connectionID, sql, offset);
+}
+
+/**
+ * Text2SqlPollEvents returns new events for a session since last poll
+ * @param {string} sessionID
+ * @returns {$CancellablePromise<[{ [_ in string]?: any }[], boolean]>}
+ */
+export function Text2SqlPollEvents(sessionID) {
+    return $Call.ByID(325012176, sessionID).then(/** @type {($result: any) => any} */(($result) => {
+        $result[0] = $$createType19($result[0]);
+        return $result;
+    }));
+}
+
 // Private type creation functions
 const $$createType0 = model$0.FieldAliasDTO.createFrom;
 const $$createType1 = $Create.Array($$createType0);
@@ -446,3 +498,4 @@ const $$createType15 = model$0.QueryResultDTO.createFrom;
 const $$createType16 = model$0.QuerySessionSummaryDTO.createFrom;
 const $$createType17 = $Create.Array($$createType16);
 const $$createType18 = model$0.SystemStatusDTO.createFrom;
+const $$createType19 = $Create.Array($$createType3);

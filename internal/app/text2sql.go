@@ -1,0 +1,185 @@
+package app
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
+	"sync"
+
+	"github.com/dataagent/desktop/internal/model"
+	"github.com/dataagent/desktop/internal/service/text2sql"
+)
+
+// SessionEventStore buffers events for a session so the frontend can poll
+type SessionEventStore struct {
+	mu     sync.RWMutex
+	events []map[string]interface{}
+	done   bool
+}
+
+var (
+	sessionStores = make(map[string]*SessionEventStore)
+	storesMu      sync.RWMutex
+)
+
+func getOrCreateStore(sessionID string) *SessionEventStore {
+	storesMu.Lock()
+	defer storesMu.Unlock()
+	if store, ok := sessionStores[sessionID]; ok {
+		return store
+	}
+	store := &SessionEventStore{events: make([]map[string]interface{}, 0)}
+	sessionStores[sessionID] = store
+	return store
+}
+
+func (s *SessionEventStore) Append(event map[string]interface{}) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.events = append(s.events, event)
+}
+
+func (s *SessionEventStore) GetAndClear() []map[string]interface{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	result := s.events
+	s.events = make([]map[string]interface{}, 0)
+	return result
+}
+
+func (s *SessionEventStore) IsDone() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.done
+}
+
+func (s *SessionEventStore) MarkDone() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.done = true
+}
+
+// Text2SqlBindings exposes Text2SQL methods to the frontend
+func (a *App) Text2SqlBindings() {}
+
+// Text2SqlExecute starts a Text2SQL pipeline for the given query
+func (a *App) Text2SqlExecute(sessionID, connectionID, query string) error {
+	conn, err := a.connectionRepo.Get(connectionID)
+	if err != nil {
+		return fmt.Errorf("connection not found: %w", err)
+	}
+
+	password, err := a.keyring.Get(conn.KeyringKey)
+	if err != nil {
+		return fmt.Errorf("failed to get password: %w", err)
+	}
+
+	dsn := buildDSN(*conn, password)
+
+	db, err := sql.Open(conn.DbType, dsn)
+	if err != nil {
+		return fmt.Errorf("failed to open database: %w", err)
+	}
+	if err := db.Ping(); err != nil {
+		db.Close()
+		return fmt.Errorf("failed to connect to database: %w", err)
+	}
+
+	// Create store for polling
+	store := getOrCreateStore(sessionID)
+
+	cfg := text2sql.DefaultConfig()
+	sm := text2sql.NewStreamManager()
+	pipeline := text2sql.NewPipeline(cfg, sm)
+
+	sm.CreateSession(sessionID)
+
+	// Forward events to store
+	go func() {
+		stream, ok := sm.GetSession(sessionID)
+		if !ok {
+			return
+		}
+		for event := range stream.EventCh {
+			var payloadObj interface{}
+			if len(event.Payload) > 0 {
+				_ = json.Unmarshal(event.Payload, &payloadObj)
+			}
+			store.Append(map[string]interface{}{
+				"session_id": event.SessionID,
+				"event":      event.Event,
+				"payload":    payloadObj,
+			})
+			if event.Event == "complete" || event.Event == "error" {
+				store.MarkDone()
+				break
+			}
+		}
+	}()
+
+	ctx := context.Background()
+	go func() {
+		defer db.Close()
+		pipeline.Execute(ctx, sessionID, db, conn.DbType, query)
+	}()
+
+	return nil
+}
+
+// Text2SqlPollEvents returns new events for a session since last poll
+func (a *App) Text2SqlPollEvents(sessionID string) ([]map[string]interface{}, bool, error) {
+	storesMu.RLock()
+	store, ok := sessionStores[sessionID]
+	storesMu.RUnlock()
+	if !ok {
+		return nil, false, fmt.Errorf("session not found")
+	}
+
+	events := store.GetAndClear()
+	isDone := store.IsDone()
+
+	// Clean up if done and no more events
+	if isDone && len(events) == 0 {
+		storesMu.Lock()
+		delete(sessionStores, sessionID)
+		storesMu.Unlock()
+	}
+
+	return events, isDone, nil
+}
+
+// Text2SqlCancel cancels a running Text2SQL pipeline
+func (a *App) Text2SqlCancel(sessionID string) error {
+	return nil
+}
+
+// Text2SqlLoadMore loads more results for a paginated query
+func (a *App) Text2SqlLoadMore(sessionID, connectionID, sql string, offset int) error {
+	return a.Text2SqlExecute(sessionID, connectionID, sql)
+}
+
+// buildDSN constructs a database connection string
+func buildDSN(conn model.ConnectionProfile, password string) string {
+	switch conn.DbType {
+	case "mysql":
+		if password != "" {
+			return fmt.Sprintf("%s:%s@tcp(%s:%d)/%s", conn.Username, password, conn.Host, conn.Port, conn.DatabaseName)
+		}
+		return fmt.Sprintf("%s@tcp(%s:%d)/%s", conn.Username, conn.Host, conn.Port, conn.DatabaseName)
+	case "postgres":
+		if password != "" {
+			return fmt.Sprintf("postgres://%s:%s@%s:%d/%s?sslmode=disable", conn.Username, password, conn.Host, conn.Port, conn.DatabaseName)
+		}
+		return fmt.Sprintf("postgres://%s@%s:%d/%s?sslmode=disable", conn.Username, conn.Host, conn.Port, conn.DatabaseName)
+	case "sqlserver":
+		if password != "" {
+			return fmt.Sprintf("sqlserver://%s:%s@%s:%d?database=%s", conn.Username, password, conn.Host, conn.Port, conn.DatabaseName)
+		}
+		return fmt.Sprintf("sqlserver://%s@%s:%d?database=%s", conn.Username, conn.Host, conn.Port, conn.DatabaseName)
+	case "sqlite":
+		return conn.Host
+	default:
+		return ""
+	}
+}

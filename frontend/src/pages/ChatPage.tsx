@@ -1,0 +1,473 @@
+import React, { useState, useRef, useEffect, useCallback } from 'react'
+import { Send, Loader2, Database, Sparkles, MessageSquare, AlertCircle, CheckCircle, Table, Code } from 'lucide-react'
+import * as App from '../lib/bindings'
+
+interface ChatMessage {
+  id: string
+  role: 'user' | 'assistant' | 'system'
+  content: string
+  sql?: string
+  result?: any
+  error?: any
+  createdAt: number
+  // Pipeline process info for history
+  pipelineSteps?: PipelineStep[]
+  discoveredTables?: string[]
+  generatedSQL?: string
+  currentError?: string | null
+}
+
+interface PipelineStep {
+  id: string
+  label: string
+  status: 'pending' | 'active' | 'completed' | 'error'
+  detail?: string
+}
+
+export const ChatPage: React.FC = () => {
+  const [input, setInput] = useState('')
+  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [connectionId, setConnectionId] = useState('')
+  const [connections, setConnections] = useState<Array<{id: string, name: string}>>([])
+  const [pipelineSteps, setPipelineSteps] = useState<PipelineStep[]>([])
+  const [discoveredTables, setDiscoveredTables] = useState<string[]>([])
+  const [generatedSQL, setGeneratedSQL] = useState('')
+  const [isProcessing, setIsProcessing] = useState(false)
+  const [currentError, setCurrentError] = useState<string | null>(null)
+  const messagesEndRef = useRef<HTMLDivElement>(null)
+  const activeSessionRef = useRef<string>('')
+  const pollIntervalRef = useRef<ReturnType<typeof setInterval>>()
+  const generatedSQLRef = useRef<string>('')
+  const pipelineStepsRef = useRef<PipelineStep[]>([])
+  const discoveredTablesRef = useRef<string[]>([])
+  const currentErrorRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    loadConnections()
+    return () => {
+      if (pollIntervalRef.current) clearInterval(pollIntervalRef.current)
+    }
+  }, [])
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages, pipelineSteps, generatedSQL])
+
+  // Keep refs in sync with state so processEvents and message creation always read latest values
+  useEffect(() => {
+    generatedSQLRef.current = generatedSQL
+  }, [generatedSQL])
+
+  useEffect(() => {
+    pipelineStepsRef.current = pipelineSteps
+  }, [pipelineSteps])
+
+  useEffect(() => {
+    discoveredTablesRef.current = discoveredTables
+  }, [discoveredTables])
+
+  useEffect(() => {
+    currentErrorRef.current = currentError
+  }, [currentError])
+
+  const loadConnections = async () => {
+    try {
+      const list = await App.ConnectionList()
+      setConnections(list.map((c: any) => ({ id: c.id, name: c.name })))
+      if (list.length > 0 && !connectionId) setConnectionId(list[0].id)
+    } catch (err: any) {
+      console.error('Failed to load connections:', err)
+    }
+  }
+
+  const processEvents = (events: any[]) => {
+    for (const data of events) {
+      if (data.session_id !== activeSessionRef.current) continue
+
+      switch (data.event) {
+        case 'status': {
+          const stage = data.payload?.stage || ''
+          const message = data.payload?.message || ''
+          updatePipelineStage(stage, message)
+          break
+        }
+        case 'tables': {
+          const tables = data.payload?.tables || []
+          setDiscoveredTables(tables)
+          updatePipelineStage('tables', `Found ${tables.length} relevant tables`)
+          break
+        }
+        case 'sql': {
+          const sql = data.payload?.sql || ''
+          setGeneratedSQL(sql)
+          updatePipelineStage('sql', 'SQL generated')
+          break
+        }
+        case 'result': {
+          const result = data.payload
+          setIsProcessing(false)
+          updatePipelineStage('result', `${result?.rows?.length || 0} rows`)
+          const rowCount = result?.rows?.length || 0
+          const executionTime = result?.execution_time_ms || 0
+          setMessages(prev => [
+            ...prev,
+            {
+              id: crypto.randomUUID(),
+              role: 'assistant',
+              content: `Query executed successfully in ${executionTime}ms. Found ${rowCount} result${rowCount !== 1 ? 's' : ''}.`,
+              sql: generatedSQLRef.current,
+              result,
+              createdAt: Date.now(),
+              pipelineSteps: [...pipelineStepsRef.current],
+              discoveredTables: [...discoveredTablesRef.current],
+              generatedSQL: generatedSQLRef.current,
+              currentError: currentErrorRef.current
+            }
+          ])
+          break
+        }
+        case 'error': {
+          const errorMsg = data.payload?.message || 'Unknown error'
+          const errorDetail = data.payload?.detail || ''
+          setIsProcessing(false)
+          setCurrentError(`${errorMsg}${errorDetail ? `: ${errorDetail}` : ''}`)
+          updatePipelineStage('error', errorMsg, true)
+          setMessages(prev => [
+            ...prev,
+            {
+              id: crypto.randomUUID(),
+              role: 'system',
+              content: `Error: ${errorMsg}${errorDetail ? ` (${errorDetail})` : ''}`,
+              createdAt: Date.now(),
+              pipelineSteps: [...pipelineStepsRef.current],
+              discoveredTables: [...discoveredTablesRef.current],
+              generatedSQL: generatedSQLRef.current,
+              currentError: `${errorMsg}${errorDetail ? `: ${errorDetail}` : ''}`
+            }
+          ])
+          break
+        }
+      }
+    }
+  }
+
+  const startPolling = (sessionId: string) => {
+    if (pollIntervalRef.current) clearInterval(pollIntervalRef.current)
+    
+    pollIntervalRef.current = setInterval(async () => {
+      try {
+        const [events, isDone] = await App.Text2SqlPollEvents(sessionId)
+        if (events && events.length > 0) {
+          processEvents(events)
+        }
+        if (isDone) {
+          if (pollIntervalRef.current) clearInterval(pollIntervalRef.current)
+          setIsProcessing(false)
+        }
+      } catch (err) {
+        console.error('Poll error:', err)
+      }
+    }, 300)
+  }
+
+  const renderProcessPanel = (steps: PipelineStep[], tables: string[], sql: string | undefined, error: string | null | undefined, isLive: boolean) => (
+    <div className={`ml-12 ${isLive ? 'animate-in fade-in slide-in-from-bottom-2 duration-300' : 'mt-3'}`}>
+      <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-4">
+        <div className="flex items-center gap-2 mb-4">
+          {isLive && isProcessing ? (
+            <Loader2 size={16} className="animate-spin text-blue-500" />
+          ) : (
+            <CheckCircle size={16} className="text-green-500" />
+          )}
+          <span className="text-sm font-medium text-gray-700">
+            {isLive && isProcessing ? 'Processing your query' : 'Query process'}
+          </span>
+        </div>
+
+        <div className="space-y-2">
+          {steps.map((step, index) => (
+            <div key={step.id} className="flex items-center gap-3">
+              <div className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${
+                step.status === 'completed' ? 'bg-green-100 text-green-600' :
+                step.status === 'active' ? 'bg-blue-100 text-blue-600' :
+                step.status === 'error' ? 'bg-red-100 text-red-600' :
+                'bg-gray-100 text-gray-400'
+              }`}>
+                {step.status === 'completed' ? <CheckCircle size={14} /> : step.status === 'error' ? <AlertCircle size={14} /> : index + 1}
+              </div>
+              <div className="flex-1">
+                <div className={`text-sm ${step.status === 'active' ? 'font-medium text-gray-900' : 'text-gray-600'}`}>{step.label}</div>
+                {step.detail && <div className="text-xs text-gray-400">{step.detail}</div>}
+              </div>
+              {step.status === 'active' && isLive && isProcessing && <Loader2 size={14} className="animate-spin text-blue-500" />}
+            </div>
+          ))}
+        </div>
+
+        {tables.length > 0 && (
+          <div className="mt-4 pt-4 border-t border-gray-100">
+            <div className="text-xs font-medium text-gray-500 mb-2">Discovered Tables</div>
+            <div className="flex flex-wrap gap-1.5">
+              {tables.map(table => (
+                <span key={table} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 text-xs font-medium">
+                  <Table size={12} />{table}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {sql && (
+          <div className="mt-4 pt-4 border-t border-gray-100">
+            <div className="text-xs font-medium text-gray-500 mb-2">Generated SQL</div>
+            <div className="bg-gray-900 rounded-lg p-3 overflow-x-auto">
+              <pre className="text-xs font-mono text-green-400">{sql}</pre>
+            </div>
+          </div>
+        )}
+
+        {error && (
+          <div className="mt-4 p-3 bg-red-50 rounded-lg border border-red-100">
+            <div className="flex items-center gap-2 text-red-700 text-sm"><AlertCircle size={16} /><span>{error}</span></div>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+
+  const updatePipelineStage = (stage: string, detail: string, isError = false) => {
+    setPipelineSteps(prev => {
+      const steps = [...prev]
+      const stageMap: Record<string, string> = {
+        'input': '1', 'discovery': '2', 'tables': '2', 'generation': '3',
+        'sql': '3', 'audit': '4', 'execution': '5', 'result': '5', 'error': '6', 'complete': '6'
+      }
+      const stepId = stageMap[stage] || stage
+      const stepIndex = steps.findIndex(s => s.id === stepId)
+      if (stepIndex >= 0) {
+        steps[stepIndex] = { ...steps[stepIndex], status: isError ? 'error' : 'completed', detail }
+      }
+      const currentStageNum = parseInt(stepId)
+      steps.forEach((step, idx) => {
+        if (parseInt(step.id) > currentStageNum && step.status === 'pending') {
+          steps[idx] = { ...step, status: 'active' }
+        }
+      })
+      return steps
+    })
+  }
+
+  const handleSubmit = useCallback(async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!input.trim() || !connectionId || isProcessing) return
+
+    const sessionId = `session-${Date.now()}`
+    activeSessionRef.current = sessionId
+
+    if (pollIntervalRef.current) clearInterval(pollIntervalRef.current)
+
+    setPipelineSteps([
+      { id: '1', label: 'Analyze Query', status: 'active', detail: 'Processing query...' },
+      { id: '2', label: 'Discover Tables', status: 'pending' },
+      { id: '3', label: 'Generate SQL', status: 'pending' },
+      { id: '4', label: 'Security Audit', status: 'pending' },
+      { id: '5', label: 'Execute Query', status: 'pending' },
+    ])
+    setDiscoveredTables([])
+    setGeneratedSQL('')
+    setCurrentError(null)
+    setIsProcessing(true)
+
+    const userMessage: ChatMessage = {
+      id: crypto.randomUUID(),
+      role: 'user',
+      content: input.trim(),
+      createdAt: Date.now()
+    }
+
+    setMessages(prev => [...prev, userMessage])
+    setInput('')
+
+    try {
+      await App.Text2SqlExecute(sessionId, connectionId, userMessage.content)
+      startPolling(sessionId)
+    } catch (err: any) {
+      setIsProcessing(false)
+      setCurrentError(err.message)
+      setMessages(prev => [
+        ...prev,
+        { id: crypto.randomUUID(), role: 'system', content: `Error: ${err.message}`, createdAt: Date.now() }
+      ])
+    }
+  }, [input, connectionId, isProcessing])
+
+  return (
+    <div className="flex h-full flex-col bg-gray-50">
+      {/* Top Bar */}
+      <div className="flex items-center gap-3 border-b border-gray-200 bg-white px-6 py-3">
+        <Database size={18} className="text-blue-500" />
+        <select
+          value={connectionId}
+          onChange={e => setConnectionId(e.target.value)}
+          className="min-w-[180px] appearance-none border-none bg-transparent text-sm font-medium text-gray-700 focus:outline-none cursor-pointer"
+        >
+          <option value="">Select database...</option>
+          {connections.map(conn => (
+            <option key={conn.id} value={conn.id}>{conn.name}</option>
+          ))}
+        </select>
+        <div className="flex-1" />
+        {isProcessing && (
+          <div className="flex items-center gap-2 text-sm text-blue-600 bg-blue-50 px-3 py-1.5 rounded-full">
+            <Loader2 size={14} className="animate-spin" />
+            <span>Polling...</span>
+          </div>
+        )}
+      </div>
+
+      {/* Messages Area */}
+      <div className="flex-1 overflow-y-auto px-6 py-6">
+        {messages.length === 0 ? (
+          <div className="flex h-full flex-col items-center justify-center text-gray-400">
+            <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-50">
+              <MessageSquare size={28} className="text-blue-300" />
+            </div>
+            <h2 className="mb-2 text-xl font-semibold text-gray-700">Ask your database a question</h2>
+            <p className="mb-8 max-w-sm text-center text-sm text-gray-400">
+              Select a database and ask questions in natural language.<br/>
+              <span className="text-xs">Example: "How many users registered last month?"</span>
+            </p>
+          </div>
+        ) : (
+          <div className="mx-auto max-w-3xl space-y-6">
+            {messages.map((message) => (
+              <div key={message.id} className="animate-in fade-in slide-in-from-bottom-2 duration-300">
+                <div className={`flex gap-3 ${message.role === 'user' ? 'flex-row-reverse' : 'flex-row'}`}>
+                  <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                    message.role === 'user' ? 'bg-blue-600 shadow-sm' :
+                    message.role === 'system' ? 'bg-red-100' : 'bg-gray-100'
+                  }`}>
+                    {message.role === 'user' ? (
+                      <span className="text-white text-xs font-bold">You</span>
+                    ) : message.role === 'system' ? (
+                      <AlertCircle size={16} className="text-red-500" />
+                    ) : (
+                      <Sparkles size={16} className="text-blue-500" />
+                    )}
+                  </div>
+                  <div className="flex max-w-[80%] flex-col gap-1">
+                    <div className={`rounded-2xl px-5 py-3.5 ${
+                      message.role === 'user' ? 'bg-blue-600 text-white shadow-sm' :
+                      message.role === 'system' ? 'bg-red-50 text-red-800 shadow-sm border border-red-100' :
+                      'bg-white text-gray-800 shadow-sm border border-gray-100'
+                    }`}>
+                      <p className="text-[15px] leading-relaxed">{message.content}</p>
+                    </div>
+                    <span className={`px-1 text-[11px] text-gray-400 ${message.role === 'user' ? 'text-right' : ''}`}>
+                      {message.role === 'user' ? 'You' : message.role === 'system' ? 'Error' : 'Assistant'} · {new Date(message.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                  </div>
+                </div>
+                
+                {message.sql && (
+                  <div className="ml-12 mt-3">
+                    <div className="bg-gray-900 rounded-xl overflow-hidden shadow-sm">
+                      <div className="flex items-center gap-2 px-4 py-2 bg-gray-800 border-b border-gray-700">
+                        <Code size={14} className="text-gray-400" />
+                        <span className="text-xs font-medium text-gray-400">Generated SQL</span>
+                      </div>
+                      <div className="p-4 overflow-x-auto">
+                        <pre className="text-sm font-mono text-green-400">{message.sql}</pre>
+                      </div>
+                    </div>
+                  </div>
+                )}
+                
+                {(message.pipelineSteps || message.generatedSQL || message.discoveredTables) && renderProcessPanel(
+                  message.pipelineSteps || [],
+                  message.discoveredTables || [],
+                  message.generatedSQL,
+                  message.currentError,
+                  false
+                )}
+
+                {message.result && (
+                  <div className="ml-12 mt-3">
+                    <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                      <div className="flex items-center gap-2 px-4 py-2 bg-gray-50 border-b border-gray-200">
+                        <Table size={14} className="text-gray-500" />
+                        <span className="text-xs font-medium text-gray-600">Results ({message.result.rows?.length || 0} rows)</span>
+                        {message.result.execution_time_ms > 0 && (
+                          <span className="text-xs text-gray-400 ml-auto">{message.result.execution_time_ms}ms</span>
+                        )}
+                      </div>
+                      <div className="overflow-x-auto max-h-96 overflow-y-auto">
+                        <table className="w-full text-sm">
+                          <thead className="bg-gray-50 sticky top-0">
+                            <tr>
+                              {message.result.headers?.map((h: any) => (
+                                <th key={h.key} className="px-4 py-2.5 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider border-b">
+                                  {h.display_name || h.key}
+                                </th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-gray-100">
+                            {message.result.rows?.map((row: any, i: number) => (
+                              <tr key={i} className="hover:bg-gray-50 transition-colors">
+                                {message.result.headers?.map((h: any) => (
+                                  <td key={h.key} className="px-4 py-2.5 text-gray-700 whitespace-nowrap">
+                                    {row[h.key] !== null && row[h.key] !== undefined ? String(row[h.key]) : <span className="text-gray-300 italic">NULL</span>}
+                                  </td>
+                                ))}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                      {message.result.has_more && (
+                        <div className="px-4 py-2 text-xs text-gray-400 bg-gray-50 border-t text-center">More results available</div>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ))}
+
+            {/* Live Pipeline Progress */}
+            {pipelineSteps.length > 0 && renderProcessPanel(pipelineSteps, discoveredTables, generatedSQL, currentError, true)}
+            
+            <div ref={messagesEndRef} />
+          </div>
+        )}
+      </div>
+
+      {/* Input Area */}
+      <div className="border-t border-gray-200 bg-white px-6 py-4">
+        <form onSubmit={handleSubmit} className="mx-auto flex max-w-3xl gap-3">
+          <div className="relative flex-1">
+            <input
+              value={input}
+              onChange={e => setInput(e.target.value)}
+              placeholder={!connectionId ? 'Select a database connection first...' : 'Ask a question about your data...'}
+              disabled={!connectionId || isProcessing}
+              className="h-12 w-full rounded-xl border border-gray-200 bg-gray-50 pl-5 pr-4 text-sm text-gray-800 placeholder:text-gray-400 transition-all focus:border-blue-400 focus:bg-white focus:shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:opacity-50"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={!input.trim() || !connectionId || isProcessing}
+            className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm transition-all hover:bg-blue-700 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {isProcessing ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
+          </button>
+        </form>
+        <p className="mt-2 text-center text-[11px] text-gray-400">
+          {connectionId ? 'Press Enter to send · Queries are audited for safety' : 'Select a database connection to start querying'}
+        </p>
+      </div>
+    </div>
+  )
+}
+
+export default ChatPage

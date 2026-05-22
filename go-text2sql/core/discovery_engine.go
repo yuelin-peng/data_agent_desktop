@@ -1,0 +1,494 @@
+package core
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strings"
+
+	"github.com/dataagent/desktop/go-text2sql/config"
+	"github.com/dataagent/desktop/go-text2sql/internal/prompt"
+	"github.com/dataagent/desktop/go-text2sql/internal/topology"
+)
+
+// DiscoveryEngine handles table discovery without vector databases
+type DiscoveryEngine struct {
+	cfg          *config.Config
+	graph        *topology.Graph
+	terminology  map[string][]string // informal term -> []canonical terms
+	schemaHash   string              // cached schema hash for change detection
+}
+
+// informalTerminology maps common business terms to database terminology
+var informalTerminology = map[string][]string{
+	"customer":     {"user", "client", "account"},
+	"client":       {"user", "customer", "account"},
+	"sale":         {"order", "transaction", "purchase"},
+	"purchase":     {"order", "transaction", "sale"},
+	"product":      {"item", "sku", "goods"},
+	"item":         {"product", "sku", "goods"},
+	"employee":     {"user", "staff", "person"},
+	"staff":        {"employee", "user", "person"},
+	"revenue":      {"total", "amount", "sum"},
+	"income":       {"total", "amount", "revenue"},
+	"price":        {"cost", "amount", "rate"},
+	"cost":         {"price", "amount", "rate"},
+	"date":         {"time", "created_at", "updated_at"},
+	"when":         {"time", "date", "created_at"},
+	"location":     {"address", "city", "region"},
+	"address":      {"location", "street", "city"},
+	"category":     {"type", "group", "class"},
+	"type":         {"category", "group", "class"},
+	"status":       {"state", "condition", "phase"},
+	"quantity":     {"count", "amount", "number"},
+	"count":        {"quantity", "amount", "number"},
+}
+
+// NewDiscoveryEngine creates a new discovery engine
+func NewDiscoveryEngine(cfg *config.Config) *DiscoveryEngine {
+	return &DiscoveryEngine{
+		cfg:         cfg,
+		graph:       topology.NewGraph(),
+		terminology: informalTerminology,
+	}
+}
+
+// BuildTopology scans database metadata and builds the topology graph
+func (de *DiscoveryEngine) BuildTopology(ctx context.Context, db *sql.DB, dialect string) error {
+	// Skip if topology already populated (for testing)
+	if len(de.graph.Tables) > 0 && de.graph.IsComplete {
+		return nil
+	}
+
+	if db == nil {
+		return fmt.Errorf("database connection is nil")
+	}
+
+	queries := topology.QueriesForDialect(dialect)
+
+	// Clear existing graph
+	de.graph = topology.NewGraph()
+
+	// Fetch tables
+	tables, err := de.fetchTables(ctx, db, queries.ListTables)
+	if err != nil {
+		return fmt.Errorf("failed to fetch tables: %w", err)
+	}
+
+	// Handle empty schema
+	if len(tables) == 0 {
+		return fmt.Errorf("no tables found in database - the schema may be empty or the user may lack privileges")
+	}
+
+	// Check for large schemas and enable lazy loading if needed
+	const lazyLoadThreshold = 1000
+	if len(tables) > lazyLoadThreshold {
+		// For very large schemas, load only first batch
+		return de.buildTopologyLazy(ctx, db, queries, tables)
+	}
+
+	// Fetch columns for each table
+	columns, err := de.fetchColumns(ctx, db, queries.ListColumns)
+	if err != nil {
+		return fmt.Errorf("failed to fetch columns: %w", err)
+	}
+
+	// Fetch foreign keys (optional - may fail if no FK support)
+	foreignKeys, fkErr := de.fetchForeignKeys(ctx, db, queries.ListForeignKeys)
+	if fkErr != nil {
+		// Log but don't fail - some databases may not have FK metadata
+		foreignKeys = make(map[string][]topology.ForeignKey)
+	}
+
+	// Build graph
+	for tableName, comment := range tables {
+		node := &topology.TableNode{
+			Name:    tableName,
+			Comment: comment,
+		}
+
+		if cols, ok := columns[tableName]; ok {
+			node.Columns = cols
+		}
+
+		if fks, ok := foreignKeys[tableName]; ok {
+			node.ForeignKeys = fks
+		}
+
+		de.graph.AddTable(node)
+	}
+
+	// Build incoming keys
+	for _, table := range de.graph.Tables {
+		for _, fk := range table.ForeignKeys {
+			if refTable, ok := de.graph.GetTable(fk.RefTableName); ok {
+				refTable.IncomingKeys = append(refTable.IncomingKeys, topology.ForeignKey{
+					ColumnName:    fk.RefColumnName,
+					RefTableName:  table.Name,
+					RefColumnName: fk.ColumnName,
+				})
+			}
+		}
+	}
+
+	// Compute and store schema hash for change detection
+	de.schemaHash = de.graph.ComputeHash()
+
+	return nil
+}
+
+// buildTopologyLazy handles large schemas by loading metadata in batches
+func (de *DiscoveryEngine) buildTopologyLazy(ctx context.Context, db *sql.DB, queries topology.MetadataQueries, tables map[string]string) error {
+	const batchSize = 500
+	
+	tableNames := make([]string, 0, len(tables))
+	for name := range tables {
+		tableNames = append(tableNames, name)
+	}
+
+	// Load first batch only
+	end := batchSize
+	if end > len(tableNames) {
+		end = len(tableNames)
+	}
+
+	for _, tableName := range tableNames[:end] {
+		node := &topology.TableNode{
+			Name:    tableName,
+			Comment: tables[tableName],
+		}
+		de.graph.AddTable(node)
+	}
+
+	de.graph.SetLazyLoaded(end, len(tableNames))
+	return nil
+}
+
+// HasSchemaChanged checks if the database schema has changed since last build
+func (de *DiscoveryEngine) HasSchemaChanged(ctx context.Context, db *sql.DB, dialect string) (bool, error) {
+	if db == nil || de.schemaHash == "" {
+		return true, nil
+	}
+
+	queries := topology.QueriesForDialect(dialect)
+	tables, err := de.fetchTables(ctx, db, queries.ListTables)
+	if err != nil {
+		return false, err
+	}
+
+	// Build a temporary graph to compute hash
+	tempGraph := topology.NewGraph()
+	for name := range tables {
+		tempGraph.AddTable(&topology.TableNode{Name: name})
+	}
+	currentHash := tempGraph.ComputeHash()
+
+	return currentHash != de.schemaHash, nil
+}
+
+// DiscoverResult holds the discovery result with scores
+type DiscoverResult struct {
+	Tables      []string
+	MatchScores map[string]float64
+}
+
+// Discover finds relevant tables for a natural language query
+func (de *DiscoveryEngine) Discover(query string) (*DiscoverResult, error) {
+	if de.graph == nil || len(de.graph.Tables) == 0 {
+		return nil, fmt.Errorf("topology not built")
+	}
+
+	// Tokenize query and expand with informal terminology
+	originalTerms := tokenize(query)
+	if len(originalTerms) == 0 {
+		return nil, fmt.Errorf("query contains no searchable terms")
+	}
+	expandedTerms := de.expandTerms(originalTerms)
+
+	// Score each table
+	candidates := make(map[string]float64)
+	for tableName, table := range de.graph.Tables {
+		score := de.scoreTable(tableName, table, originalTerms, expandedTerms)
+		if score >= de.cfg.Discovery.FuzzyMatchThreshold {
+			candidates[tableName] = score
+		}
+	}
+
+	if len(candidates) == 0 {
+		// Build a helpful error message with available table names
+		var tableNames []string
+		for name := range de.graph.Tables {
+			tableNames = append(tableNames, name)
+		}
+
+		var suggestion string
+		if len(tableNames) <= 10 {
+			suggestion = fmt.Sprintf("Available tables: %v", tableNames)
+		} else {
+			suggestion = fmt.Sprintf("Database has %d tables. Try using specific table names from your schema.", len(tableNames))
+		}
+
+		return nil, fmt.Errorf("no tables matched the query terms '%s': %s. %s",
+			strings.Join(originalTerms, ", "),
+			"the query may be unrelated to the database schema or too vague",
+			suggestion)
+	}
+
+	// Sort by score and take top N
+	var result []string
+	for len(result) < de.cfg.Discovery.MaxCandidateTables && len(candidates) > 0 {
+		bestTable := ""
+		bestScore := -1.0
+		for name, score := range candidates {
+			if score > bestScore {
+				bestScore = score
+				bestTable = name
+			}
+		}
+		if bestTable != "" {
+			result = append(result, bestTable)
+			delete(candidates, bestTable)
+		}
+	}
+
+	// Build match scores for result tables
+	matchScores := make(map[string]float64)
+	for _, name := range result {
+		if table, ok := de.graph.GetTable(name); ok {
+			matchScores[name] = de.scoreTable(name, table, originalTerms, expandedTerms)
+		}
+	}
+
+	// Expand via foreign keys if enabled
+	if de.cfg.Discovery.ExpandForeignKeys {
+		result = de.expandFKs(result)
+	}
+
+	return &DiscoverResult{
+		Tables:      result,
+		MatchScores: matchScores,
+	}, nil
+}
+
+// expandTerms adds informal terminology synonyms to the search terms
+func (de *DiscoveryEngine) expandTerms(terms []string) []string {
+	expanded := make([]string, len(terms))
+	copy(expanded, terms)
+
+	seen := make(map[string]bool)
+	for _, term := range terms {
+		seen[term] = true
+	}
+
+	for _, term := range terms {
+		if synonyms, ok := de.terminology[term]; ok {
+			for _, syn := range synonyms {
+				if !seen[syn] {
+					expanded = append(expanded, syn)
+					seen[syn] = true
+				}
+			}
+		}
+	}
+
+	return expanded
+}
+
+// GetTableSchema returns a DDL string for a table
+func (de *DiscoveryEngine) GetTableSchema(tableName string) string {
+	table, ok := de.graph.GetTable(tableName)
+	if !ok {
+		return ""
+	}
+
+	var cols []prompt.ColumnInfo
+	for _, col := range table.Columns {
+		cols = append(cols, prompt.ColumnInfo{
+			Name:         col.Name,
+			DataType:     col.DataType,
+			IsNullable:   col.IsNullable,
+			IsPrimaryKey: col.IsPrimaryKey,
+		})
+	}
+
+	return prompt.BuildSchemaDDL(tableName, cols)
+}
+
+func (de *DiscoveryEngine) fetchTables(ctx context.Context, db *sql.DB, query string) (map[string]string, error) {
+	rows, err := db.QueryContext(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	tables := make(map[string]string)
+	for rows.Next() {
+		var name, comment sql.NullString
+		if err := rows.Scan(&name, &comment); err != nil {
+			continue
+		}
+		commentText := ""
+		if comment.Valid {
+			commentText = comment.String
+		}
+		tables[name.String] = commentText
+	}
+
+	return tables, rows.Err()
+}
+
+func (de *DiscoveryEngine) fetchColumns(ctx context.Context, db *sql.DB, query string) (map[string][]topology.ColumnNode, error) {
+	rows, err := db.QueryContext(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	columns := make(map[string][]topology.ColumnNode)
+	for rows.Next() {
+		var tableName, colName, dataType string
+		var comment sql.NullString
+		var isNullable, isPrimaryKey bool
+
+		if err := rows.Scan(&tableName, &colName, &dataType, &comment, &isNullable, &isPrimaryKey); err != nil {
+			// Try alternative scan for drivers that return integers
+			var nullableInt, pkInt int
+			if err := rows.Scan(&tableName, &colName, &dataType, &comment, &nullableInt, &pkInt); err != nil {
+				continue
+			}
+			isNullable = nullableInt != 0
+			isPrimaryKey = pkInt != 0
+		}
+
+		commentText := ""
+		if comment.Valid {
+			commentText = comment.String
+		}
+
+		columns[tableName] = append(columns[tableName], topology.ColumnNode{
+			Name:         colName,
+			DataType:     dataType,
+			Comment:      commentText,
+			IsNullable:   isNullable,
+			IsPrimaryKey: isPrimaryKey,
+		})
+	}
+
+	return columns, rows.Err()
+}
+
+func (de *DiscoveryEngine) fetchForeignKeys(ctx context.Context, db *sql.DB, query string) (map[string][]topology.ForeignKey, error) {
+	rows, err := db.QueryContext(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	foreignKeys := make(map[string][]topology.ForeignKey)
+	for rows.Next() {
+		var tableName, colName, refTable, refCol string
+		if err := rows.Scan(&tableName, &colName, &refTable, &refCol); err != nil {
+			continue
+		}
+
+		foreignKeys[tableName] = append(foreignKeys[tableName], topology.ForeignKey{
+			ColumnName:    colName,
+			RefTableName:  refTable,
+			RefColumnName: refCol,
+		})
+	}
+
+	return foreignKeys, rows.Err()
+}
+
+func (de *DiscoveryEngine) scoreTable(tableName string, table *topology.TableNode, originalTerms []string, expandedTerms []string) float64 {
+	var score float64
+
+	nameLower := strings.ToLower(tableName)
+	commentLower := strings.ToLower(table.Comment)
+
+	for _, term := range expandedTerms {
+		term = strings.ToLower(term)
+
+		// Exact match on table name
+		if nameLower == term {
+			score += 1.0
+			continue
+		}
+
+		// Table name contains term or vice versa
+		if strings.Contains(nameLower, term) || strings.Contains(term, nameLower) {
+			score += 0.7
+			continue
+		}
+
+		// Prefix match
+		if strings.HasPrefix(nameLower, term) || strings.HasPrefix(term, nameLower) {
+			score += 0.5
+			continue
+		}
+
+		// Comment contains term
+		if strings.Contains(commentLower, term) {
+			score += 0.4
+		}
+
+		// Column name matches
+		for _, col := range table.Columns {
+			colName := strings.ToLower(col.Name)
+			colComment := strings.ToLower(col.Comment)
+			if colName == term || strings.Contains(colName, term) {
+				score += 0.3
+				break
+			}
+			if strings.Contains(colComment, term) {
+				score += 0.2
+				break
+			}
+		}
+	}
+
+	return score / float64(len(originalTerms))
+}
+
+func (de *DiscoveryEngine) expandFKs(tables []string) []string {
+	seen := make(map[string]bool)
+	var result []string
+
+	for _, name := range tables {
+		if !seen[name] {
+			result = append(result, name)
+			seen[name] = true
+		}
+
+		if table, ok := de.graph.GetTable(name); ok {
+			for _, fk := range table.ForeignKeys {
+				if !seen[fk.RefTableName] {
+					result = append(result, fk.RefTableName)
+					seen[fk.RefTableName] = true
+				}
+			}
+			for _, ik := range table.IncomingKeys {
+				if !seen[ik.RefTableName] {
+					result = append(result, ik.RefTableName)
+					seen[ik.RefTableName] = true
+				}
+			}
+		}
+	}
+
+	return result
+}
+
+func tokenize(query string) []string {
+	var terms []string
+	for _, term := range strings.Fields(query) {
+		term = strings.TrimFunc(term, func(r rune) bool {
+			return !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9'))
+		})
+		if len(term) > 2 {
+			terms = append(terms, strings.ToLower(term))
+		}
+	}
+	return terms
+}

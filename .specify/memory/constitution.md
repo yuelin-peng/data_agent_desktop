@@ -1,18 +1,19 @@
 <!--
   Sync Impact Report
   ==================
-  Version Change: 2.0.0 → 2.1.0
-  Modified Principles: None
-  Added Sections:
-    - Principle VII: Combinatorial Priority Planning (new)
-  Removed Sections: None
+  Version Change: 1.1.0 → 2.0.0
+  Modified Principles:
+    - Principle VI: Technical Evolution — restored Wails mandate, removed Electron exception
+  Added Sections: None
+  Removed Sections:
+    - Amendment 1: Electron Architecture (v2.0.0) — REMOVED per user directive
   Templates Requiring Updates:
-    - .specify/templates/plan-template.md — ✅ Verified; already supports independent story decomposition
-    - .specify/templates/spec-template.md — ✅ Verified; already has P1/P2/P3 priority system and independent testable stories
-    - .specify/templates/tasks-template.md — ✅ Verified; already organizes tasks by user story for parallel execution
-    - .specify/templates/commands/*.md — ✅ Verified; directory does not exist
-    - specs/005-text2sql-chat-skill/plan.md — ⚠️ NEEDS UPDATE: Change Electron references to Wails (pre-existing)
-    - AGENTS.md — ⚠️ NEEDS UPDATE: Remove Electron references, restore Wails (pre-existing)
+    - .specify/templates/plan-template.md — ✅ Verified; no Electron-specific references
+    - .specify/templates/spec-template.md — ✅ Verified; no outdated principle references
+    - .specify/templates/tasks-template.md — ✅ Verified; task categorization is generic
+    - .specify/templates/commands/*.md — ✅ Verified; directory is empty
+    - specs/005-text2sql-chat-skill/plan.md — ⚠️ NEEDS UPDATE: Change Electron references to Wails
+    - AGENTS.md — ⚠️ NEEDS UPDATE: Remove Electron references, restore Wails
   Follow-up TODOs:
     - TODO(MIGRATION): Existing Electron codebase on branch 005-text2sql-chat-skill MUST be migrated to Wails architecture.
     - TODO(RATIFICATION_DATE): Original adoption date unknown; set when project is formally ratified
@@ -57,20 +58,20 @@ To ensure long-term maintainability of the Wails project, the codebase MUST enfo
 separation between binding and logic layers:
 
 - **Logic-Binding Separation**:
-  - `internal/app`: Dedicated to Wails Binding methods, serving as the bridge between Frontend
-    and Backend.
-  - `internal/service`: Pure Go business logic layer (DB operations, AI protocol handling,
-    report aggregation).
-  - Complex SQL or business logic is strictly prohibited within the Binding layer.
+    - `internal/app`: Dedicated to Wails Binding methods, serving as the bridge between Frontend
+      and Backend.
+    - `internal/service`: Pure Go business logic layer (DB operations, AI protocol handling,
+      report aggregation).
+    - Complex SQL or business logic is strictly prohibited within the Binding layer.
 - **Unidirectional Dependency Flow**: Dependencies MUST flow in one direction only:
   Frontend → App Binding → Service → Repository (SQLite/External DB). Circular dependencies
   are strictly prohibited.
 - **Error Handling**: The Go backend MUST catch all panics and encapsulate them into a
   structured JSON format: `{code: int, message: string, detail: string}`.
 - **State Management Responsibility**:
-  - Frontend: Manages UI state (layout positions, component collapses, input field values).
-  - Backend: Manages persistent state (encrypted DB connection strings, metric definition
-    formulas).
+    - Frontend: Manages UI state (layout positions, component collapses, input field values).
+    - Backend: Manages persistent state (encrypted DB connection strings, metric definition
+      formulas).
 
 **Rationale**: Wails couples a web frontend to a Go backend. Without architectural isolation,
 frontend concerns leak into business logic and testing becomes impossible.
@@ -83,10 +84,10 @@ mandatory:
 - **Containerized Integration**: Tests MUST utilize testcontainers-go to spin up temporary
   MySQL/PostgreSQL instances to verify SQL dialect compatibility.
 - **Mock vs. Real Toggle**:
-  - AI Interface: Provide a Mock LLM mode to test Agent parsing and execution logic with fixed
-    responses, avoiding unnecessary cloud Token costs during development.
-  - Database: Provide a Mock DB driver to test UI rendering performance under large data
-    result sets.
+    - AI Interface: Provide a Mock LLM mode to test Agent parsing and execution logic with fixed
+      responses, avoiding unnecessary cloud Token costs during development.
+    - Database: Provide a Mock DB driver to test UI rendering performance under large data
+      result sets.
 - **E2E Window Testing**: Test suites MUST cover the full lifecycle:
   "Connect DB → Ask Question → Generate Chart → Drag Layout → Restart App." They MUST also
   verify the correctness of report loading from the local SQLite cache during offline states.
@@ -124,27 +125,6 @@ Technology choices MUST balance immediate capability with future ecosystem compa
 
 **Rationale**: Go provides static binaries suitable for desktop distribution. Wails+Vite gives
 web UX without Electron bloat. MCP future-proofs against AI vendor lock-in.
-
-### VII. Combinatorial Priority Planning
-
-Features and requirements MUST be decomposed into independently deliverable units that can be
-evaluated in combination:
-
-- **Independent Story Decomposition**: Every feature MUST be broken into user stories that are
-  independently implementable, testable, and deployable. No story should depend on another
-  story for its core value delivery.
-- **Combinatorial Evaluation**: When prioritizing, the team MUST evaluate combinations of
-  stories (not just individual priorities) to maximize value delivery. A lower-priority story
-  that unlocks multiple higher-priority stories may warrant earlier implementation.
-- **Parallel Execution Pathways**: The architecture MUST support parallel implementation of
-  independent stories. Dependencies between stories MUST be explicit and minimized.
-- **MVP Subset Validation**: For any proposed feature set, the team MUST be able to identify
-  the minimal viable subset that delivers end-to-end value. This subset becomes the P1
-  priority.
-
-**Rationale**: Linear prioritization (P1 → P2 → P3) often misses synergies between features.
-A combinatorial approach ensures we optimize for value delivery speed, not just individual
-feature importance. Independent stories enable parallel development and faster feedback loops.
 
 ## Deployment & Distribution Standards
 
@@ -197,4 +177,4 @@ Versions follow semantic versioning applied to governance:
 
 ---
 
-**Version**: 2.1.0 | **Ratified**: 2026-05-17 | **Last Amended**: 2026-05-23
+**Version**: 2.0.0 | **Ratified**: 2026-05-17 | **Last Amended**: 2026-05-20

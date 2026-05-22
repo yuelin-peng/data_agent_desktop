@@ -32,6 +32,7 @@ export const ChatPage: React.FC = () => {
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const activeSessionRef = useRef<string>('')
   const pollIntervalRef = useRef<ReturnType<typeof setInterval>>()
+  const generatedSQLRef = useRef<string>('')
 
   useEffect(() => {
     loadConnections()
@@ -43,6 +44,11 @@ export const ChatPage: React.FC = () => {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, pipelineSteps, generatedSQL])
+
+  // Keep ref in sync with state so processEvents always reads latest value
+  useEffect(() => {
+    generatedSQLRef.current = generatedSQL
+  }, [generatedSQL])
 
   const loadConnections = async () => {
     try {
@@ -89,7 +95,7 @@ export const ChatPage: React.FC = () => {
               id: crypto.randomUUID(),
               role: 'assistant',
               content: `Query executed successfully in ${executionTime}ms. Found ${rowCount} result${rowCount !== 1 ? 's' : ''}.`,
-              sql: generatedSQL,
+              sql: generatedSQLRef.current,
               result,
               createdAt: Date.now()
             }

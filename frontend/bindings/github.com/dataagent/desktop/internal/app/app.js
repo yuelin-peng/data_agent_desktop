@@ -466,6 +466,18 @@ export function Text2SqlLoadMore(sessionID, connectionID, sql, offset) {
     return $Call.ByID(410833401, sessionID, connectionID, sql, offset);
 }
 
+/**
+ * Text2SqlPollEvents returns new events for a session since last poll
+ * @param {string} sessionID
+ * @returns {$CancellablePromise<[{ [_ in string]?: any }[], boolean]>}
+ */
+export function Text2SqlPollEvents(sessionID) {
+    return $Call.ByID(325012176, sessionID).then(/** @type {($result: any) => any} */(($result) => {
+        $result[0] = $$createType19($result[0]);
+        return $result;
+    }));
+}
+
 // Private type creation functions
 const $$createType0 = model$0.FieldAliasDTO.createFrom;
 const $$createType1 = $Create.Array($$createType0);
@@ -486,3 +498,4 @@ const $$createType15 = model$0.QueryResultDTO.createFrom;
 const $$createType16 = model$0.QuerySessionSummaryDTO.createFrom;
 const $$createType17 = $Create.Array($$createType16);
 const $$createType18 = model$0.SystemStatusDTO.createFrom;
+const $$createType19 = $Create.Array($$createType3);

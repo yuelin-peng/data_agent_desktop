@@ -5,56 +5,119 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"time"
+	"sync"
 
 	"github.com/dataagent/desktop/internal/model"
 	"github.com/dataagent/desktop/internal/service/text2sql"
-	"github.com/wailsapp/wails/v3/pkg/application"
 )
+
+// SessionEventStore buffers events for a session so the frontend can poll
+type SessionEventStore struct {
+	mu     sync.RWMutex
+	events []map[string]interface{}
+	done   bool
+}
+
+var (
+	sessionStores = make(map[string]*SessionEventStore)
+	storesMu      sync.RWMutex
+)
+
+func getOrCreateStore(sessionID string) *SessionEventStore {
+	storesMu.Lock()
+	defer storesMu.Unlock()
+	if store, ok := sessionStores[sessionID]; ok {
+		return store
+	}
+	store := &SessionEventStore{events: make([]map[string]interface{}, 0)}
+	sessionStores[sessionID] = store
+	return store
+}
+
+func (s *SessionEventStore) Append(event map[string]interface{}) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.events = append(s.events, event)
+}
+
+func (s *SessionEventStore) GetAndClear() []map[string]interface{} {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	result := s.events
+	s.events = make([]map[string]interface{}, 0)
+	return result
+}
+
+func (s *SessionEventStore) IsDone() bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.done
+}
+
+func (s *SessionEventStore) MarkDone() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.done = true
+}
 
 // Text2SqlBindings exposes Text2SQL methods to the frontend
 func (a *App) Text2SqlBindings() {}
 
 // Text2SqlExecute starts a Text2SQL pipeline for the given query
 func (a *App) Text2SqlExecute(sessionID, connectionID, query string) error {
-	// Get connection details
 	conn, err := a.connectionRepo.Get(connectionID)
 	if err != nil {
 		return fmt.Errorf("connection not found: %w", err)
 	}
 
-	// Decrypt password
 	password, err := a.keyring.Get(conn.KeyringKey)
 	if err != nil {
 		return fmt.Errorf("failed to get password: %w", err)
 	}
 
-	// Build DSN
 	dsn := buildDSN(*conn, password)
 
-	// Open database connection
 	db, err := sql.Open(conn.DbType, dsn)
 	if err != nil {
 		return fmt.Errorf("failed to open database: %w", err)
 	}
-	// Test the connection
 	if err := db.Ping(); err != nil {
 		db.Close()
 		return fmt.Errorf("failed to connect to database: %w", err)
 	}
 
-	// Create pipeline and session BEFORE starting goroutines
+	// Create store for polling
+	store := getOrCreateStore(sessionID)
+
 	cfg := text2sql.DefaultConfig()
 	sm := text2sql.NewStreamManager()
 	pipeline := text2sql.NewPipeline(cfg, sm)
 
-	// Create session stream first so forwarder can find it
 	sm.CreateSession(sessionID)
 
-	// Set up event forwarding
-	go a.forwardText2SqlEvents(sessionID, sm)
+	// Forward events to store
+	go func() {
+		stream, ok := sm.GetSession(sessionID)
+		if !ok {
+			return
+		}
+		for event := range stream.EventCh {
+			var payloadObj interface{}
+			if len(event.Payload) > 0 {
+				_ = json.Unmarshal(event.Payload, &payloadObj)
+			}
+			store.Append(map[string]interface{}{
+				"session_id": event.SessionID,
+				"event":      event.Event,
+				"payload":    payloadObj,
+			})
+			if event.Event == "complete" || event.Event == "error" {
+				store.MarkDone()
+				break
+			}
+		}
+	}()
 
-	// Execute pipeline in goroutine - db will be closed when pipeline finishes
 	ctx := context.Background()
 	go func() {
 		defer db.Close()
@@ -64,74 +127,36 @@ func (a *App) Text2SqlExecute(sessionID, connectionID, query string) error {
 	return nil
 }
 
+// Text2SqlPollEvents returns new events for a session since last poll
+func (a *App) Text2SqlPollEvents(sessionID string) ([]map[string]interface{}, bool, error) {
+	storesMu.RLock()
+	store, ok := sessionStores[sessionID]
+	storesMu.RUnlock()
+	if !ok {
+		return nil, false, fmt.Errorf("session not found")
+	}
+
+	events := store.GetAndClear()
+	isDone := store.IsDone()
+
+	// Clean up if done and no more events
+	if isDone && len(events) == 0 {
+		storesMu.Lock()
+		delete(sessionStores, sessionID)
+		storesMu.Unlock()
+	}
+
+	return events, isDone, nil
+}
+
 // Text2SqlCancel cancels a running Text2SQL pipeline
 func (a *App) Text2SqlCancel(sessionID string) error {
-	// Events will stop when the pipeline completes or errors
-	// The frontend can stop listening to clean up
 	return nil
 }
 
 // Text2SqlLoadMore loads more results for a paginated query
 func (a *App) Text2SqlLoadMore(sessionID, connectionID, sql string, offset int) error {
-	// Similar to Execute but with offset
 	return a.Text2SqlExecute(sessionID, connectionID, sql)
-}
-
-// forwardText2SqlEvents forwards pipeline events to the Wails event system
-func (a *App) forwardText2SqlEvents(sessionID string, sm *text2sql.StreamManager) {
-	fmt.Printf("[Text2Sql] Forwarder started for session %s\n", sessionID)
-	
-	// Wait a bit for session to be created (should already exist, but just in case)
-	var stream *text2sql.SessionStream
-	var ok bool
-	for i := 0; i < 50; i++ {
-		stream, ok = sm.GetSession(sessionID)
-		if ok {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	if !ok {
-		fmt.Printf("[Text2Sql] Session %s not found for event forwarding\n", sessionID)
-		return
-	}
-	fmt.Printf("[Text2Sql] Session %s found, starting event loop\n", sessionID)
-
-	app := application.Get()
-	if app == nil {
-		fmt.Printf("[Text2Sql] ERROR: application.Get() returned nil\n")
-		return
-	}
-	fmt.Printf("[Text2Sql] Application instance obtained\n")
-
-	eventCount := 0
-	for event := range stream.EventCh {
-		eventCount++
-		fmt.Printf("[Text2Sql] Received event #%d: type=%s session=%s\n", eventCount, event.Event, event.SessionID)
-		
-		// Parse payload from JSON bytes to actual object
-		var payloadObj interface{}
-		if len(event.Payload) > 0 {
-			if err := json.Unmarshal(event.Payload, &payloadObj); err != nil {
-				fmt.Printf("[Text2Sql] Failed to unmarshal payload: %v\n", err)
-				payloadObj = string(event.Payload)
-			}
-		}
-
-		fmt.Printf("[Text2Sql] Emitting Wails event: text2sql:stream\n")
-		app.Event.Emit("text2sql:stream", map[string]interface{}{
-			"session_id": event.SessionID,
-			"event":      event.Event,
-			"payload":    payloadObj,
-		})
-		fmt.Printf("[Text2Sql] Wails event emitted successfully\n")
-
-		if event.Event == "complete" {
-			fmt.Printf("[Text2Sql] Got complete event, exiting forwarder\n")
-			break
-		}
-	}
-	fmt.Printf("[Text2Sql] Forwarder ended for session %s, forwarded %d events\n", sessionID, eventCount)
 }
 
 // buildDSN constructs a database connection string

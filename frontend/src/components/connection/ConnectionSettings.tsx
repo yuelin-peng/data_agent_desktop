@@ -34,7 +34,7 @@ interface ConnectionSettingsProps {
 
 const defaultSamplingConfig: SamplingConfigUI = {
   enabled: true,
-  maxRowsPerTable: 100,
+  maxRowsPerTable: 2,
   maxEnumValues: 50,
   piiFilterLevel: 'moderate',
   timeoutSeconds: 30,

@@ -19,7 +19,7 @@ type SamplingConfig struct {
 func DefaultSamplingConfig() *SamplingConfig {
 	return &SamplingConfig{
 		Enabled:         true,
-		MaxRowsPerTable: 100,
+		MaxRowsPerTable: 2,
 		MaxEnumValues:   50,
 		PIIFilterLevel:  "moderate",
 		TimeoutSeconds:  30,
@@ -29,8 +29,8 @@ func DefaultSamplingConfig() *SamplingConfig {
 
 // Validate checks that sampling configuration values are within acceptable bounds
 func (c *SamplingConfig) Validate() error {
-	if c.MaxRowsPerTable < 1 || c.MaxRowsPerTable > 1000 {
-		return fmt.Errorf("max_rows_per_table must be between 1 and 1000, got %d", c.MaxRowsPerTable)
+	if c.MaxRowsPerTable < 0 || c.MaxRowsPerTable > 1000 {
+		return fmt.Errorf("max_rows_per_table must be between 0 and 1000, got %d", c.MaxRowsPerTable)
 	}
 	if c.MaxEnumValues < 1 || c.MaxEnumValues > 200 {
 		return fmt.Errorf("max_enum_values must be between 1 and 200, got %d", c.MaxEnumValues)

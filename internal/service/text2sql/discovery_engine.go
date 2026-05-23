@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/dataagent/desktop/internal/service/text2sql/internal/prompt"
 	"github.com/dataagent/desktop/internal/service/text2sql/internal/topology"
@@ -167,7 +168,8 @@ func (de *DiscoveryEngine) BuildTopology(ctx context.Context, db *sql.DB, dialec
 	return nil
 }
 
-// sampleTables performs data sampling for all tables in the graph
+// sampleTables performs data sampling for all tables in the graph.
+// Prioritizes enum coverage: fetches enough rows so every enum value is represented.
 func (de *DiscoveryEngine) sampleTables(ctx context.Context, db *sql.DB, dialect string) {
 	// Create dialect-aware sampler
 	sampler := NewTableSampler(dialect, de.cfg.Sampling.PIIFilterLevel)
@@ -183,34 +185,94 @@ func (de *DiscoveryEngine) sampleTables(ctx context.Context, db *sql.DB, dialect
 		// Create timeout context for per-table sampling (T020 foundation)
 		sampleCtx, cancel := context.WithTimeout(ctx, de.cfg.Sampling.SampleDataTimeout())
 
-		// Collect column names
-		var colNames []string
-		for _, col := range table.Columns {
-			colNames = append(colNames, col.Name)
+		var sample *topology.TableSample
+
+		// Step 1: Detect enum columns first (lightweight, high-value)
+		enumSets, _ := sampler.DetectEnumColumns(sampleCtx, db, tableName, table.Columns, &de.cfg.Sampling)
+
+		// Step 2: Sample rows with coverage-aware strategy
+		if de.cfg.Sampling.MaxRowsPerTable > 0 {
+			var colNames []string
+			for _, col := range table.Columns {
+				colNames = append(colNames, col.Name)
+			}
+
+			// Fetch an initial batch large enough to likely cover enums
+			batchCfg := de.cfg.Sampling
+			batchCfg.MaxRowsPerTable = max(batchCfg.MaxRowsPerTable, 20)
+
+			var err error
+			sample, err = sampler.SampleTable(sampleCtx, db, tableName, colNames, &batchCfg)
+			if err != nil {
+				table.HasSampling = true
+				cancel()
+				continue
+			}
+
+			// Step 3: Backfill missing enum values
+			if len(enumSets) > 0 {
+				missing := findMissingEnumValues(sample, enumSets)
+				for _, m := range missing {
+					row, err := sampler.SampleRowByValue(sampleCtx, db, tableName, colNames, m.ColumnName, m.Value)
+					if err == nil && row != nil {
+						sample.Rows = append(sample.Rows, *row)
+						sample.RowCount++
+					}
+				}
+			}
 		}
 
-		// Sample the table
-		sample, err := sampler.SampleTable(sampleCtx, db, tableName, colNames, &de.cfg.Sampling)
-		if err != nil {
-			// Graceful degradation: log and continue (T007a, T021 foundation)
-			table.HasSampling = true
-			cancel()
-			continue
-		}
-
-		// Detect enum columns
-		enumSets, err := sampler.DetectEnumColumns(sampleCtx, db, tableName, table.Columns, &de.cfg.Sampling)
-		if err == nil && len(enumSets) > 0 {
+		if len(enumSets) > 0 {
+			if sample == nil {
+				sample = &topology.TableSample{TableName: tableName}
+			}
 			sample.EnumColumns = enumSets
 		}
 
 		cancel()
 
 		if sample != nil {
+			sample.SampledAt = time.Now()
 			table.SampleData = sample
 			table.HasSampling = true
 		}
 	}
+}
+
+// missingEnum tracks an enum value not yet seen in sample rows
+type missingEnum struct {
+	ColumnName string
+	Value      string
+}
+
+// findMissingEnumValues returns enum values that don't appear in any sample row.
+func findMissingEnumValues(sample *topology.TableSample, enumSets []topology.EnumValueSet) []missingEnum {
+	if sample == nil || len(sample.Rows) == 0 {
+		// Nothing sampled yet — all enum values are missing
+		var all []missingEnum
+		for _, enum := range enumSets {
+			for _, v := range enum.Values {
+				all = append(all, missingEnum{ColumnName: enum.ColumnName, Value: v})
+			}
+		}
+		return all
+	}
+
+	var missing []missingEnum
+	for _, enum := range enumSets {
+		seen := make(map[string]bool)
+		for _, row := range sample.Rows {
+			if v, ok := row.Values[enum.ColumnName]; ok {
+				seen[v] = true
+			}
+		}
+		for _, v := range enum.Values {
+			if !seen[v] {
+				missing = append(missing, missingEnum{ColumnName: enum.ColumnName, Value: v})
+			}
+		}
+	}
+	return missing
 }
 
 // isViewOrSystemTable checks if a table should be excluded from sampling

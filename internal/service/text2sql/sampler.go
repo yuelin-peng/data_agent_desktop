@@ -29,6 +29,10 @@ type Sampler interface {
 	// SampleTable retrieves representative rows from a table
 	SampleTable(ctx context.Context, db *sql.DB, tableName string, columns []string, cfg *SamplingConfig) (*topology.TableSample, error)
 
+	// SampleRowByValue fetches a single row where columnName = value.
+	// Used to backfill missing enum values so the prompt covers all possibilities.
+	SampleRowByValue(ctx context.Context, db *sql.DB, tableName string, columns []string, columnName string, value string) (*topology.SampleRow, error)
+
 	// DetectEnumColumns identifies enumeration-like columns and collects their distinct values
 	DetectEnumColumns(ctx context.Context, db *sql.DB, tableName string, columns []topology.ColumnNode, cfg *SamplingConfig) ([]topology.EnumValueSet, error)
 
@@ -172,6 +176,47 @@ func (s *TableSampler) SampleTable(ctx context.Context, db *sql.DB, tableName st
 	s.cache[key] = sample
 
 	return sample, rows.Err()
+}
+
+// SampleRowByValue fetches one row where columnName equals the given value.
+// Uses LIMIT 1 to minimize data transfer. Returns nil if no matching row exists.
+func (s *TableSampler) SampleRowByValue(ctx context.Context, db *sql.DB, tableName string, columns []string, columnName string, value string) (*topology.SampleRow, error) {
+	if db == nil {
+		return nil, fmt.Errorf("database connection is nil")
+	}
+
+	queries := topology.SamplingQueriesForDialect(s.dialect)
+	query := queries.BuildRowByValue(tableName, columnName, value)
+
+	rows, err := db.QueryContext(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	if !rows.Next() {
+		return nil, nil // no matching row
+	}
+
+	scanArgs := make([]interface{}, len(columns))
+	scanPtrs := make([]interface{}, len(columns))
+	for i := range scanArgs {
+		scanPtrs[i] = &scanArgs[i]
+	}
+	if err := rows.Scan(scanPtrs...); err != nil {
+		return nil, err
+	}
+
+	values := make(map[string]string)
+	for i, col := range columns {
+		values[col] = formatSampleValue(scanArgs[i])
+	}
+
+	if s.pii != nil {
+		values = s.pii.FilterRow(values, columns)
+	}
+
+	return &topology.SampleRow{Values: values}, nil
 }
 
 // isEnumCandidate checks if a column is likely an enum based on name, data type, or comment

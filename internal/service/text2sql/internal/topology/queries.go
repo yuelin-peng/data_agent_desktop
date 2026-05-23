@@ -229,6 +229,7 @@ type SamplingQueries struct {
 	BuildEnumCount      func(tableName, columnName string) string
 	BuildEnumValues     func(tableName, columnName string, limit int) string
 	BuildRowSample      func(tableName string, limit int) string
+	BuildRowByValue     func(tableName, columnName, value string) string
 	BuildPrivilegeCheck func(tableName string) string
 	BuildCountRows      func(tableName string) string
 }
@@ -260,6 +261,9 @@ var mysqlSamplingQueries = SamplingQueries{
 	BuildRowSample: func(tableName string, limit int) string {
 		return fmt.Sprintf("SELECT * FROM `%s` LIMIT %d", tableName, limit)
 	},
+	BuildRowByValue: func(tableName, columnName, value string) string {
+		return fmt.Sprintf("SELECT * FROM `%s` WHERE `%s` = '%s' LIMIT 1", tableName, columnName, value)
+	},
 	BuildPrivilegeCheck: func(tableName string) string {
 		return fmt.Sprintf("SELECT 1 FROM `%s` LIMIT 1", tableName)
 	},
@@ -278,6 +282,9 @@ var postgresSamplingQueries = SamplingQueries{
 	},
 	BuildRowSample: func(tableName string, limit int) string {
 		return fmt.Sprintf("SELECT * FROM \"%s\" LIMIT %d", tableName, limit)
+	},
+	BuildRowByValue: func(tableName, columnName, value string) string {
+		return fmt.Sprintf("SELECT * FROM \"%s\" WHERE \"%s\" = '%s' LIMIT 1", tableName, columnName, value)
 	},
 	BuildPrivilegeCheck: func(tableName string) string {
 		return fmt.Sprintf("SELECT has_table_privilege('%s', 'SELECT')", tableName)
@@ -298,6 +305,9 @@ var sqlserverSamplingQueries = SamplingQueries{
 	BuildRowSample: func(tableName string, limit int) string {
 		return fmt.Sprintf("SELECT TOP %d * FROM [%s]", limit, tableName)
 	},
+	BuildRowByValue: func(tableName, columnName, value string) string {
+		return fmt.Sprintf("SELECT TOP 1 * FROM [%s] WHERE [%s] = '%s'", tableName, columnName, value)
+	},
 	BuildPrivilegeCheck: func(tableName string) string {
 		return fmt.Sprintf("SELECT HAS_PERMS_BY_NAME('%s', 'OBJECT', 'SELECT')", tableName)
 	},
@@ -316,6 +326,9 @@ var sqliteSamplingQueries = SamplingQueries{
 	},
 	BuildRowSample: func(tableName string, limit int) string {
 		return fmt.Sprintf("SELECT * FROM \"%s\" LIMIT %d", tableName, limit)
+	},
+	BuildRowByValue: func(tableName, columnName, value string) string {
+		return fmt.Sprintf("SELECT * FROM \"%s\" WHERE \"%s\" = '%s' LIMIT 1", tableName, columnName, value)
 	},
 	BuildPrivilegeCheck: func(tableName string) string {
 		return fmt.Sprintf("SELECT 1 FROM \"%s\" LIMIT 1", tableName)

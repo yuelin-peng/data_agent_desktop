@@ -36,6 +36,7 @@ func TestSamplerIntegration_SQLite(t *testing.T) {
 	}
 
 	cfg := DefaultSamplingConfig()
+	cfg.MaxRowsPerTable = 4 // override default for this test
 	sampler := NewTableSampler("sqlite", "moderate")
 	ctx := context.Background()
 

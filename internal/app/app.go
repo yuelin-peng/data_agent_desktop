@@ -55,6 +55,14 @@ func NewApp() *App {
 	mockLLM := ai.NewMockLLM()
 	generator := ai.NewGenerator(mcpAdapter, mockLLM, false)
 
+	// Initialize LLM support services
+	registryLoader, err := llm.NewRegistryLoader()
+	if err != nil {
+		panic("failed to initialize registry loader: " + err.Error())
+	}
+
+	llmClient := llm.NewClient()
+
 	app := &App{
 		connectionRepo: repository.NewConnectionRepository(fileDB),
 		queryRepo:      repository.NewQueryRepository(fileDB),
@@ -65,7 +73,20 @@ func NewApp() *App {
 		harvester:      db.NewHarvester(),
 		auditor:        auditor.NewAuditor(),
 		generator:      generator,
+		modelBindings: NewAppModelBindings(
+			context.Background(),
+			modelRepo,
+			keyring,
+			registryLoader,
+			llmClient,
+		),
 	}
+
+	// Initialize pre-configured free models from registry
+	app.initializePreconfiguredModels(registryLoader)
+
+	// Discover and import local models on startup
+	app.discoverLocalModelsOnStartup()
 
 	return app
 }
@@ -73,28 +94,6 @@ func NewApp() *App {
 // SetContext sets the application context (called by Wails on startup)
 func (a *App) SetContext(ctx context.Context) {
 	a.ctx = ctx
-
-	// Initialize LLM services after context is set
-	registryLoader, err := llm.NewRegistryLoader()
-	if err != nil {
-		panic("failed to initialize registry loader: " + err.Error())
-	}
-
-	llmClient := llm.NewClient()
-
-	a.modelBindings = NewAppModelBindings(
-		ctx,
-		a.modelRepo,
-		a.keyring,
-		registryLoader,
-		llmClient,
-	)
-
-	// Initialize pre-configured free models from registry
-	a.initializePreconfiguredModels(registryLoader)
-
-	// Discover and import local models on startup
-	a.discoverLocalModelsOnStartup()
 }
 
 // discoverLocalModelsOnStartup scans for local models and imports them

@@ -1,5 +1,7 @@
 package topology
 
+import "fmt"
+
 // MetadataQueries holds dialect-specific SQL queries for schema introspection
 type MetadataQueries struct {
 	ListTables         string
@@ -189,8 +191,8 @@ var sqliteQueries = MetadataQueries{
 			p.name as column_name,
 			p.type as data_type,
 			'' as column_comment,
-			p.notnull = 0 as is_nullable,
-			p.pk = 1 as is_primary_key
+			p."notnull" as is_nullable,
+			p.pk as is_primary_key
 		FROM sqlite_master m
 		JOIN pragma_table_info(m.name) p
 		WHERE m.type = 'table'
@@ -219,4 +221,106 @@ var sqliteQueries = MetadataQueries{
 		JOIN pragma_table_info(m.name) p
 		WHERE m.type = 'table'
 	`,
+}
+
+// SamplingQueries holds dialect-specific queries for data sampling
+type SamplingQueries struct {
+	Dialect             string
+	BuildEnumCount      func(tableName, columnName string) string
+	BuildEnumValues     func(tableName, columnName string, limit int) string
+	BuildRowSample      func(tableName string, limit int) string
+	BuildPrivilegeCheck func(tableName string) string
+	BuildCountRows      func(tableName string) string
+}
+
+// SamplingQueriesForDialect returns sampling queries for a database dialect
+func SamplingQueriesForDialect(dialect string) SamplingQueries {
+	switch dialect {
+	case "mysql":
+		return mysqlSamplingQueries
+	case "postgres":
+		return postgresSamplingQueries
+	case "sqlserver":
+		return sqlserverSamplingQueries
+	case "sqlite":
+		return sqliteSamplingQueries
+	default:
+		return mysqlSamplingQueries
+	}
+}
+
+var mysqlSamplingQueries = SamplingQueries{
+	Dialect: "mysql",
+	BuildEnumCount: func(tableName, columnName string) string {
+		return fmt.Sprintf("SELECT COUNT(DISTINCT `%s`) FROM `%s`", columnName, tableName)
+	},
+	BuildEnumValues: func(tableName, columnName string, limit int) string {
+		return fmt.Sprintf("SELECT DISTINCT `%s` FROM `%s` LIMIT %d", columnName, tableName, limit)
+	},
+	BuildRowSample: func(tableName string, limit int) string {
+		return fmt.Sprintf("SELECT * FROM `%s` LIMIT %d", tableName, limit)
+	},
+	BuildPrivilegeCheck: func(tableName string) string {
+		return fmt.Sprintf("SELECT 1 FROM `%s` LIMIT 1", tableName)
+	},
+	BuildCountRows: func(tableName string) string {
+		return fmt.Sprintf("SELECT COUNT(*) FROM `%s`", tableName)
+	},
+}
+
+var postgresSamplingQueries = SamplingQueries{
+	Dialect: "postgres",
+	BuildEnumCount: func(tableName, columnName string) string {
+		return fmt.Sprintf("SELECT COUNT(DISTINCT \"%s\") FROM \"%s\"", columnName, tableName)
+	},
+	BuildEnumValues: func(tableName, columnName string, limit int) string {
+		return fmt.Sprintf("SELECT DISTINCT \"%s\" FROM \"%s\" LIMIT %d", columnName, tableName, limit)
+	},
+	BuildRowSample: func(tableName string, limit int) string {
+		return fmt.Sprintf("SELECT * FROM \"%s\" LIMIT %d", tableName, limit)
+	},
+	BuildPrivilegeCheck: func(tableName string) string {
+		return fmt.Sprintf("SELECT has_table_privilege('%s', 'SELECT')", tableName)
+	},
+	BuildCountRows: func(tableName string) string {
+		return fmt.Sprintf("SELECT COUNT(*) FROM \"%s\"", tableName)
+	},
+}
+
+var sqlserverSamplingQueries = SamplingQueries{
+	Dialect: "sqlserver",
+	BuildEnumCount: func(tableName, columnName string) string {
+		return fmt.Sprintf("SELECT COUNT(DISTINCT [%s]) FROM [%s]", columnName, tableName)
+	},
+	BuildEnumValues: func(tableName, columnName string, limit int) string {
+		return fmt.Sprintf("SELECT DISTINCT TOP %d [%s] FROM [%s]", limit, columnName, tableName)
+	},
+	BuildRowSample: func(tableName string, limit int) string {
+		return fmt.Sprintf("SELECT TOP %d * FROM [%s]", limit, tableName)
+	},
+	BuildPrivilegeCheck: func(tableName string) string {
+		return fmt.Sprintf("SELECT HAS_PERMS_BY_NAME('%s', 'OBJECT', 'SELECT')", tableName)
+	},
+	BuildCountRows: func(tableName string) string {
+		return fmt.Sprintf("SELECT COUNT(*) FROM [%s]", tableName)
+	},
+}
+
+var sqliteSamplingQueries = SamplingQueries{
+	Dialect: "sqlite",
+	BuildEnumCount: func(tableName, columnName string) string {
+		return fmt.Sprintf("SELECT COUNT(DISTINCT \"%s\") FROM \"%s\"", columnName, tableName)
+	},
+	BuildEnumValues: func(tableName, columnName string, limit int) string {
+		return fmt.Sprintf("SELECT DISTINCT \"%s\" FROM \"%s\" LIMIT %d", columnName, tableName, limit)
+	},
+	BuildRowSample: func(tableName string, limit int) string {
+		return fmt.Sprintf("SELECT * FROM \"%s\" LIMIT %d", tableName, limit)
+	},
+	BuildPrivilegeCheck: func(tableName string) string {
+		return fmt.Sprintf("SELECT 1 FROM \"%s\" LIMIT 1", tableName)
+	},
+	BuildCountRows: func(tableName string) string {
+		return fmt.Sprintf("SELECT COUNT(*) FROM \"%s\"", tableName)
+	},
 }

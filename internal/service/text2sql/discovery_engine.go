@@ -12,44 +12,54 @@ import (
 
 // DiscoveryEngine handles table discovery without vector databases
 type DiscoveryEngine struct {
-	cfg          *Config
-	graph        *topology.Graph
-	terminology  map[string][]string // informal term -> []canonical terms
-	schemaHash   string              // cached schema hash for change detection
+	cfg         *Config
+	graph       *topology.Graph
+	terminology map[string][]string // informal term -> []canonical terms
+	schemaHash  string              // cached schema hash for change detection
+	sampler     Sampler             // data sampler for LLM prompt enrichment
+	formatter   *PromptFormatter    // prompt formatter for sample data
 }
 
 // informalTerminology maps common business terms to database terminology
 var informalTerminology = map[string][]string{
-	"customer":     {"user", "client", "account"},
-	"client":       {"user", "customer", "account"},
-	"sale":         {"order", "transaction", "purchase"},
-	"purchase":     {"order", "transaction", "sale"},
-	"product":      {"item", "sku", "goods"},
-	"item":         {"product", "sku", "goods"},
-	"employee":     {"user", "staff", "person"},
-	"staff":        {"employee", "user", "person"},
-	"revenue":      {"total", "amount", "sum"},
-	"income":       {"total", "amount", "revenue"},
-	"price":        {"cost", "amount", "rate"},
-	"cost":         {"price", "amount", "rate"},
-	"date":         {"time", "created_at", "updated_at"},
-	"when":         {"time", "date", "created_at"},
-	"location":     {"address", "city", "region"},
-	"address":      {"location", "street", "city"},
-	"category":     {"type", "group", "class"},
-	"type":         {"category", "group", "class"},
-	"status":       {"state", "condition", "phase"},
-	"quantity":     {"count", "amount", "number"},
-	"count":        {"quantity", "amount", "number"},
+	"customer": {"user", "client", "account"},
+	"client":   {"user", "customer", "account"},
+	"sale":     {"order", "transaction", "purchase"},
+	"purchase": {"order", "transaction", "sale"},
+	"product":  {"item", "sku", "goods"},
+	"item":     {"product", "sku", "goods"},
+	"employee": {"user", "staff", "person"},
+	"staff":    {"employee", "user", "person"},
+	"revenue":  {"total", "amount", "sum"},
+	"income":   {"total", "amount", "revenue"},
+	"price":    {"cost", "amount", "rate"},
+	"cost":     {"price", "amount", "rate"},
+	"date":     {"time", "created_at", "updated_at"},
+	"when":     {"time", "date", "created_at"},
+	"location": {"address", "city", "region"},
+	"address":  {"location", "street", "city"},
+	"category": {"type", "group", "class"},
+	"type":     {"category", "group", "class"},
+	"status":   {"state", "condition", "phase"},
+	"quantity": {"count", "amount", "number"},
+	"count":    {"quantity", "amount", "number"},
 }
 
 // NewDiscoveryEngine creates a new discovery engine
 func NewDiscoveryEngine(cfg *Config) *DiscoveryEngine {
-	return &DiscoveryEngine{
+	de := &DiscoveryEngine{
 		cfg:         cfg,
 		graph:       topology.NewGraph(),
 		terminology: informalTerminology,
+		formatter:   NewPromptFormatter(cfg.LLM.MaxTokens),
 	}
+
+	// Initialize sampler if sampling is enabled
+	if cfg.Sampling.Enabled {
+		de.sampler = NewTableSampler("", cfg.Sampling.PIIFilterLevel)
+	}
+
+	return de
 }
 
 // BuildTopology scans database metadata and builds the topology graph
@@ -133,13 +143,85 @@ func (de *DiscoveryEngine) BuildTopology(ctx context.Context, db *sql.DB, dialec
 	// Compute and store schema hash for change detection
 	de.schemaHash = de.graph.ComputeHash()
 
+	// NEW: Sample data from tables if sampling is enabled (T011)
+	if de.cfg.Sampling.Enabled && de.sampler != nil {
+		// T029: Clear cache at start of each build session
+		if ts, ok := de.sampler.(*TableSampler); ok {
+			ts.ClearCache()
+		}
+		de.sampleTables(ctx, db, dialect)
+	}
+
 	return nil
+}
+
+// sampleTables performs data sampling for all tables in the graph
+func (de *DiscoveryEngine) sampleTables(ctx context.Context, db *sql.DB, dialect string) {
+	// Create dialect-aware sampler
+	sampler := NewTableSampler(dialect, de.cfg.Sampling.PIIFilterLevel)
+	de.sampler = sampler
+
+	for tableName, table := range de.graph.Tables {
+		// Skip views and system tables (T022 foundation)
+		if de.isViewOrSystemTable(tableName, dialect) {
+			table.HasSampling = true
+			continue
+		}
+
+		// Create timeout context for per-table sampling (T020 foundation)
+		sampleCtx, cancel := context.WithTimeout(ctx, de.cfg.Sampling.SampleDataTimeout())
+
+		// Collect column names
+		var colNames []string
+		for _, col := range table.Columns {
+			colNames = append(colNames, col.Name)
+		}
+
+		// Sample the table
+		sample, err := sampler.SampleTable(sampleCtx, db, tableName, colNames, &de.cfg.Sampling)
+		if err != nil {
+			// Graceful degradation: log and continue (T007a, T021 foundation)
+			table.HasSampling = true
+			cancel()
+			continue
+		}
+
+		// Detect enum columns
+		enumSets, err := sampler.DetectEnumColumns(sampleCtx, db, tableName, table.Columns, &de.cfg.Sampling)
+		if err == nil && len(enumSets) > 0 {
+			sample.EnumColumns = enumSets
+		}
+
+		cancel()
+
+		if sample != nil {
+			table.SampleData = sample
+			table.HasSampling = true
+		}
+	}
+}
+
+// isViewOrSystemTable checks if a table should be excluded from sampling
+func (de *DiscoveryEngine) isViewOrSystemTable(tableName, dialect string) bool {
+	lower := strings.ToLower(tableName)
+
+	// System tables across dialects
+	systemPrefixes := []string{
+		"sqlite_", "pg_", "information_schema", "mysql", "sys",
+	}
+	for _, prefix := range systemPrefixes {
+		if strings.HasPrefix(lower, prefix) {
+			return true
+		}
+	}
+
+	return false
 }
 
 // buildTopologyLazy handles large schemas by loading metadata in batches
 func (de *DiscoveryEngine) buildTopologyLazy(ctx context.Context, db *sql.DB, queries topology.MetadataQueries, tables map[string]string) error {
 	const batchSize = 500
-	
+
 	tableNames := make([]string, 0, len(tables))
 	for name := range tables {
 		tableNames = append(tableNames, name)
@@ -291,6 +373,41 @@ func (de *DiscoveryEngine) expandTerms(terms []string) []string {
 	}
 
 	return expanded
+}
+
+// GetSampleContext returns formatted sample data context for the given tables
+func (de *DiscoveryEngine) GetSampleContext(tableNames []string) string {
+	if de.graph == nil || de.formatter == nil {
+		return ""
+	}
+
+	samples := make(map[string]*topology.TableSample)
+	for _, name := range tableNames {
+		if table, ok := de.graph.GetTable(name); ok && table.SampleData != nil {
+			samples[name] = table.SampleData
+		}
+	}
+
+	if len(samples) == 0 {
+		return ""
+	}
+
+	// Apply priority fallback if needed
+	samples = de.formatter.ApplyPriorityFallback(samples, 0)
+
+	var parts []string
+	for tableName, sample := range samples {
+		ctx := de.formatter.FormatTableContext(sample)
+		if ctx != "" {
+			parts = append(parts, fmt.Sprintf("## Table: %s\n%s", tableName, ctx))
+		}
+	}
+
+	if len(parts) == 0 {
+		return ""
+	}
+
+	return strings.Join(parts, "\n\n")
 }
 
 // GetTableSchema returns a DDL string for a table

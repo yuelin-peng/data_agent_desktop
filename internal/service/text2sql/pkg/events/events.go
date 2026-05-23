@@ -15,38 +15,46 @@ type StreamEvent struct {
 
 // StatusPayload indicates a pipeline stage transition
 type StatusPayload struct {
-	Stage   string `json:"stage"`   // discovery, generation, audit, execution, self-correction
+	Stage   string `json:"stage"` // discovery, generation, audit, execution, self-correction
 	Message string `json:"message"`
 }
 
 // TablesPayload carries matched table names
 type TablesPayload struct {
-	Tables      []string         `json:"tables"`
+	Tables      []string           `json:"tables"`
 	MatchScores map[string]float64 `json:"match_scores,omitempty"`
 }
 
 // SqlPayload carries the generated SQL
 type SqlPayload struct {
-	SQL               string `json:"sql"`
-	Modified          bool   `json:"modified"`
+	SQL                string `json:"sql"`
+	Modified           bool   `json:"modified"`
 	ModificationReason string `json:"modification_reason,omitempty"`
 }
 
 // ResultPayload carries query execution results
 type ResultPayload struct {
-	Headers         []ColumnHeader         `json:"headers"`
+	Headers         []ColumnHeader           `json:"headers"`
 	Rows            []map[string]interface{} `json:"rows"`
-	ExecutionTimeMs int64                  `json:"execution_time_ms"`
-	HasMore         bool                   `json:"has_more"`
+	ExecutionTimeMs int64                    `json:"execution_time_ms"`
+	HasMore         bool                     `json:"has_more"`
 }
 
 // ErrorPayload carries error information
 type ErrorPayload struct {
-	Code       int    `json:"code"`
-	Message    string `json:"message"`
-	Detail     string `json:"detail,omitempty"`
-	Recoverable bool  `json:"recoverable"`
-	RetryCount int    `json:"retry_count,omitempty"`
+	Code        int    `json:"code"`
+	Message     string `json:"message"`
+	Detail      string `json:"detail,omitempty"`
+	Recoverable bool   `json:"recoverable"`
+	RetryCount  int    `json:"retry_count,omitempty"`
+}
+
+// RetryPayload signals an LLM generation retry attempt
+type RetryPayload struct {
+	Attempt    int    `json:"attempt"`     // 1-based attempt number
+	MaxRetries int    `json:"max_retries"` // total allowed retries
+	BackoffMs  int64  `json:"backoff_ms"`  // wait time before this retry
+	Reason     string `json:"reason"`      // e.g., "timeout"
 }
 
 // CompletePayload signals pipeline completion
@@ -66,7 +74,7 @@ type ColumnHeader struct {
 
 // Request is the incoming request from Electron
 type Request struct {
-	Action           string `json:"action"`            // execute, cancel
+	Action           string `json:"action"` // execute, cancel
 	SessionID        string `json:"session_id"`
 	ConnectionString string `json:"connection_string,omitempty"`
 	Dialect          string `json:"dialect,omitempty"` // mysql, postgres, sqlserver, sqlite

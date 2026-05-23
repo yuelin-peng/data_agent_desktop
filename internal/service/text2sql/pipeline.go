@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dataagent/desktop/internal/service/text2sql/internal/prompt"
 	"github.com/dataagent/desktop/internal/service/text2sql/pkg/events"
 )
 
@@ -14,6 +15,7 @@ import (
 type LLMGeneratorInterface interface {
 	Generate(ctx context.Context, dialect string, query string, schemas map[string]string, dbInfo string) (string, error)
 	GenerateWithContext(ctx context.Context, dialect string, query string, schemas map[string]string, dbInfo string, context string) (string, error)
+	GenerateFromPrompt(ctx context.Context, promptText string) (string, error)
 }
 
 // Pipeline handles the Text2SQL execution pipeline
@@ -109,7 +111,26 @@ func (p *Pipeline) Execute(ctx context.Context, sessionID string, db *sql.DB, di
 	schemas := p.getSchemas(discoverResult.Tables)
 	dbInfo := p.getDatabaseInfo(ctx, db, dialect)
 	fmt.Printf("[Pipeline] Calling LLM.Generate with %d schemas...\n", len(schemas))
-	generatedSql, err := p.llm.Generate(ctx, dialect, query, schemas, dbInfo)
+
+	// Build prompt with sample data if available (T013, T018)
+	sampleContext := p.discovery.GetSampleContext(discoverResult.Tables)
+
+	// Register retry callback to emit retry events to frontend
+	if lg, ok := p.llm.(*LLMGenerator); ok {
+		lg.SetRetryCallback(func(attempt int, maxRetries int, backoff time.Duration) {
+			p.streamManager.EmitRetry(sessionID, attempt, maxRetries, backoff.Milliseconds(), "timeout")
+		})
+		defer lg.SetRetryCallback(nil) // clean up after generation
+	}
+
+	var generatedSql string
+	if sampleContext != "" {
+		promptText := prompt.BuildWithSamples(dialect, query, schemas, dbInfo, sampleContext)
+		generatedSql, err = p.llm.GenerateFromPrompt(ctx, promptText)
+	} else {
+		generatedSql, err = p.llm.Generate(ctx, dialect, query, schemas, dbInfo)
+	}
+
 	if err != nil {
 		fmt.Printf("[Pipeline] LLM.Generate failed: %v\n", err)
 		p.emitError(sessionID, 502, "SQL generation failed", err.Error())

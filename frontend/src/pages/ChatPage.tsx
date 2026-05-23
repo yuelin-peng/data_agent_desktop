@@ -126,6 +126,13 @@ export const ChatPage: React.FC = () => {
           ])
           break
         }
+        case 'retry': {
+          const attempt = data.payload?.attempt || 1
+          const maxRetries = data.payload?.max_retries || 3
+          const backoffMs = data.payload?.backoff_ms || 1000
+          updatePipelineStage('generation', `LLM timeout, retrying (${attempt}/${maxRetries}) in ${backoffMs}ms...`)
+          break
+        }
         case 'error': {
           const errorMsg = data.payload?.message || 'Unknown error'
           const errorDetail = data.payload?.detail || ''

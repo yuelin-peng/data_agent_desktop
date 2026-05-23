@@ -220,6 +220,12 @@ func (de *DiscoveryEngine) sampleTables(ctx context.Context, db *sql.DB, dialect
 					}
 				}
 			}
+
+			// Step 4: Reduce to the minimal row set that still covers every enum value.
+			// The initial batch may contain many redundant rows; keep only the ones
+			// that contribute new enum coverage.
+			sample.Rows = reduceSampleToEnumCoverage(sample.Rows, enumSets)
+			sample.RowCount = len(sample.Rows)
 		}
 
 		if len(enumSets) > 0 {
@@ -273,6 +279,72 @@ func findMissingEnumValues(sample *topology.TableSample, enumSets []topology.Enu
 		}
 	}
 	return missing
+}
+
+// reduceSampleToEnumCoverage greedily selects the smallest subset of rows that
+// still covers every enum value at least once.  This trims redundant rows from
+// the initial batch while preserving the information the LLM actually needs.
+func reduceSampleToEnumCoverage(rows []topology.SampleRow, enumSets []topology.EnumValueSet) []topology.SampleRow {
+	if len(rows) == 0 || len(enumSets) == 0 {
+		return rows
+	}
+
+	// Build the universe of (column, value) pairs we need to cover.
+	type pair struct{ col, val string }
+	uncovered := make(map[pair]bool)
+	for _, enum := range enumSets {
+		for _, v := range enum.Values {
+			uncovered[pair{enum.ColumnName, v}] = true
+		}
+	}
+
+	// Pre-compute which pairs each row covers.
+	rowPairs := make([]map[pair]bool, len(rows))
+	for i, row := range rows {
+		rowPairs[i] = make(map[pair]bool)
+		for _, enum := range enumSets {
+			if v, ok := row.Values[enum.ColumnName]; ok {
+				rowPairs[i][pair{enum.ColumnName, v}] = true
+			}
+		}
+	}
+
+	// Greedy set-cover: repeatedly pick the row that covers the most uncovered pairs.
+	selected := make([]topology.SampleRow, 0, len(rows))
+	used := make(map[int]bool)
+	for len(uncovered) > 0 {
+		bestIdx := -1
+		bestCover := 0
+
+		for i := range rows {
+			if used[i] {
+				continue
+			}
+			cover := 0
+			for p := range rowPairs[i] {
+				if uncovered[p] {
+					cover++
+				}
+			}
+			if cover > bestCover {
+				bestCover = cover
+				bestIdx = i
+			}
+		}
+
+		if bestIdx == -1 || bestCover == 0 {
+			// No remaining row can help — we're done (or backfill failed)
+			break
+		}
+
+		selected = append(selected, rows[bestIdx])
+		used[bestIdx] = true
+		for p := range rowPairs[bestIdx] {
+			delete(uncovered, p)
+		}
+	}
+
+	return selected
 }
 
 // isViewOrSystemTable checks if a table should be excluded from sampling

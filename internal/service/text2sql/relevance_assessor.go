@@ -3,6 +3,7 @@ package text2sql
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -314,32 +315,92 @@ func (ra *RelevanceAssessor) AssessWithTwoStage(ctx context.Context, schemaHash 
 	return result, nil
 }
 
-// callLLMWithRetry calls the LLM with configurable retry and exponential backoff
+// callLLMWithRetry calls the LLM with configurable retry and exponential backoff.
+// Retries on: timeouts, network errors, empty responses, and unparseable JSON.
+// Does NOT retry on: model not found, authentication errors, or context cancellation.
+// After all retries are exhausted, returns the last response (even if unparseable)
+// so the caller can decide how to handle it (e.g., fallback to keyword discovery).
 func (ra *RelevanceAssessor) callLLMWithRetry(ctx context.Context, promptText string) (string, error) {
 	timeout := time.Duration(ra.config.TimeoutSeconds) * time.Second
 	if timeout <= 0 {
 		timeout = 60 * time.Second
 	}
 
-	var lastErr error
+	var lastResponse string
+	var gotResponse bool
 	for attempt := 0; attempt <= ra.config.MaxRetries; attempt++ {
 		if attempt > 0 {
 			backoff := time.Duration(attempt*ra.config.RetryBackoffMs) * time.Millisecond
+			fmt.Printf("[Relevance] Retry attempt %d/%d after %v backoff\n", attempt, ra.config.MaxRetries, backoff)
 			time.Sleep(backoff)
 		}
 
 		llmCtx, cancel := context.WithTimeout(ctx, timeout)
 		response, err := ra.llm.GenerateRawFromPrompt(llmCtx, promptText)
-		fmt.Printf("llm response: resp=%v, err=%v\n", response, err)
 		cancel()
 
-		if err == nil {
-			return response, nil
+		if err != nil {
+			if !isRetryableError(err) {
+				return "", fmt.Errorf("non-retryable LLM error: %w", err)
+			}
+			continue // retry
 		}
-		lastErr = err
+
+		gotResponse = true
+		lastResponse = response
+
+		// Response returned but might be empty or invalid
+		trimmed := strings.TrimSpace(response)
+		if trimmed == "" {
+			ra.metrics.RecordEmptyResponse()
+			continue // retry
+		}
+
+		// Validate that response contains at least some JSON-like structure
+		if extractJSON(trimmed) == "" {
+			ra.metrics.RecordEmptyResponse()
+			continue // retry
+		}
+
+		// Success
+		if attempt > 0 {
+			fmt.Printf("[Relevance] LLM call succeeded after %d retry(s)\n", attempt)
+		}
+		return response, nil
 	}
 
-	return "", fmt.Errorf("failed after %d retries: %w", ra.config.MaxRetries, lastErr)
+	// All retries exhausted.
+	// If we never got a response at all (all calls errored), return an error.
+	// If we got responses but they were all empty/invalid, return the last response
+	// so the caller can gracefully fall back instead of failing hard.
+	if !gotResponse {
+		return "", fmt.Errorf("LLM relevance assessment failed after %d retries", ra.config.MaxRetries)
+	}
+	return lastResponse, nil
+}
+
+// isRetryableError determines whether an error warrants a retry.
+func isRetryableError(err error) bool {
+	if err == nil {
+		return false
+	}
+	// Context cancellation is not retryable
+	if errors.Is(err, context.Canceled) {
+		return false
+	}
+	errStr := strings.ToLower(err.Error())
+	// Non-retryable: model not found, auth errors, bad requests
+	nonRetryable := []string{
+		"not found", "model", "authentication", "unauthorized", "forbidden",
+		"bad request", "invalid", "unsupported", "not available",
+	}
+	for _, phrase := range nonRetryable {
+		if strings.Contains(errStr, phrase) {
+			return false
+		}
+	}
+	// Everything else (timeout, connection reset, EOF, etc.) is retryable
+	return true
 }
 
 // parsedResponse holds the fully parsed LLM response

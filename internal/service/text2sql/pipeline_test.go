@@ -30,6 +30,10 @@ func (m *mockLLM) GenerateFromPrompt(ctx context.Context, promptText string) (st
 	return m.fixedSQL, m.err
 }
 
+func (m *mockLLM) GenerateRawFromPrompt(ctx context.Context, promptText string) (string, error) {
+	return m.fixedSQL, m.err
+}
+
 func TestPipeline_InvalidQuery(t *testing.T) {
 	cfg := DefaultConfig()
 	sm := NewStreamManager()

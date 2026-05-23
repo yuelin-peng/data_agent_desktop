@@ -19,10 +19,14 @@ type StatusPayload struct {
 	Message string `json:"message"`
 }
 
-// TablesPayload carries matched table names
+// TablesPayload carries matched table names with confidence scores
 type TablesPayload struct {
 	Tables      []string           `json:"tables"`
 	MatchScores map[string]float64 `json:"match_scores,omitempty"`
+	Confidence  float64            `json:"confidence,omitempty"`
+	Reasoning   string             `json:"reasoning,omitempty"`
+	FromCache   bool               `json:"from_cache,omitempty"`
+	FromLLM     bool               `json:"from_llm,omitempty"`
 }
 
 // SqlPayload carries the generated SQL

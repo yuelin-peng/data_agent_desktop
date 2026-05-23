@@ -114,6 +114,21 @@ func (a *AuditLogger) LogSamplingBatch(sessionID string, tableCount int, totalDu
 	})
 }
 
+// LogRelevanceAssessment logs a relevance assessment event
+func (a *AuditLogger) LogRelevanceAssessment(sessionID string, question string, selectedTables []string, filteredOut []string, durationMs int64, fromCache bool, err string) {
+	data := map[string]interface{}{
+		"question":     question,
+		"selected":     selectedTables,
+		"filtered_out": filteredOut,
+		"duration_ms":  durationMs,
+		"from_cache":   fromCache,
+	}
+	if err != "" {
+		data["error"] = err
+	}
+	a.LogEvent(sessionID, "relevance_assessment", data)
+}
+
 // Close closes the audit logger
 func (a *AuditLogger) Close() {
 	a.mu.Lock()

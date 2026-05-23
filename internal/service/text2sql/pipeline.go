@@ -16,6 +16,7 @@ type LLMGeneratorInterface interface {
 	Generate(ctx context.Context, dialect string, query string, schemas map[string]string, dbInfo string) (string, error)
 	GenerateWithContext(ctx context.Context, dialect string, query string, schemas map[string]string, dbInfo string, context string) (string, error)
 	GenerateFromPrompt(ctx context.Context, promptText string) (string, error)
+	GenerateRawFromPrompt(ctx context.Context, promptText string) (string, error)
 }
 
 // Pipeline handles the Text2SQL execution pipeline
@@ -32,15 +33,25 @@ type Pipeline struct {
 
 // NewPipeline creates a new pipeline
 func NewPipeline(cfg *Config, sm *StreamManager) *Pipeline {
+	auditLogger := NewAuditLogger(cfg)
+	llm := NewLLMGenerator(cfg)
+	discovery := NewDiscoveryEngine(cfg)
+
+	// Inject LLM relevance assessor if enabled
+	if cfg.Discovery.Relevance.Enabled {
+		assessor := NewRelevanceAssessor(llm, &cfg.Discovery.Relevance, auditLogger)
+		discovery.SetRelevanceAssessor(assessor)
+	}
+
 	return &Pipeline{
 		cfg:           cfg,
-		discovery:     NewDiscoveryEngine(cfg),
-		llm:           NewLLMGenerator(cfg),
+		discovery:     discovery,
+		llm:           llm,
 		security:      NewSecurityAudit(cfg),
 		selfCorrect:   NewSelfCorrection(cfg),
 		streamManager: sm,
 		queryCache:    NewQueryCache(100),
-		auditLogger:   NewAuditLogger(cfg),
+		auditLogger:   auditLogger,
 	}
 }
 
@@ -92,7 +103,8 @@ func (p *Pipeline) Execute(ctx context.Context, sessionID string, db *sql.DB, di
 	fmt.Printf("[Pipeline] Topology built successfully\n")
 
 	fmt.Printf("[Pipeline] Running discovery...\n")
-	discoverResult, err := p.discovery.Discover(query)
+	p.emitStatus(sessionID, "discovery", "Using LLM to identify relevant tables...")
+	discoverResult, err := p.discovery.DiscoverWithContext(ctx, query)
 	if err != nil {
 		fmt.Printf("[Pipeline] Discover failed: %v\n", err)
 		p.emitError(sessionID, 404, "No relevant tables found", err.Error())
@@ -102,7 +114,7 @@ func (p *Pipeline) Execute(ctx context.Context, sessionID string, db *sql.DB, di
 	}
 	fmt.Printf("[Pipeline] Discovery found tables: %v\n", discoverResult.Tables)
 
-	p.streamManager.EmitTables(sessionID, discoverResult.Tables, discoverResult.MatchScores)
+	p.streamManager.EmitTablesWithDetails(sessionID, discoverResult.Tables, discoverResult.MatchScores, 0, "", false, true)
 
 	// Stage 3: Generation
 	fmt.Printf("[Pipeline] Stage 3: LLM Generation\n")

@@ -121,6 +121,23 @@ func (sm *StreamManager) EmitTables(sessionID string, tables []string, matchScor
 	})
 }
 
+// EmitTablesWithDetails emits a tables event with confidence and reasoning
+func (sm *StreamManager) EmitTablesWithDetails(sessionID string, tables []string, matchScores map[string]float64, confidence float64, reasoning string, fromCache bool, fromLLM bool) {
+	payload, _ := json.Marshal(events.TablesPayload{
+		Tables:      tables,
+		MatchScores: matchScores,
+		Confidence:  confidence,
+		Reasoning:   reasoning,
+		FromCache:   fromCache,
+		FromLLM:     fromLLM,
+	})
+	sm.Emit(sessionID, events.StreamEvent{
+		SessionID: sessionID,
+		Event:     "tables",
+		Payload:   payload,
+	})
+}
+
 // EmitSQL emits a sql event
 func (sm *StreamManager) EmitSQL(sessionID string, sql string, modified bool) {
 	payload, _ := json.Marshal(events.SqlPayload{

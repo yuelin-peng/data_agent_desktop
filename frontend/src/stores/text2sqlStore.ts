@@ -4,6 +4,11 @@ interface PipelineState {
   stage: string
   sql: string
   tables: string[]
+  matchScores?: Record<string, number>
+  confidence?: number
+  reasoning?: string
+  fromCache?: boolean
+  fromLLM?: boolean
   result: any
   error: any
   loading: boolean
@@ -35,6 +40,11 @@ export const useText2SqlStore = create<Text2SqlStore>((set) => ({
           stage: '',
           sql: '',
           tables: [],
+          matchScores: {},
+          confidence: undefined,
+          reasoning: '',
+          fromCache: false,
+          fromLLM: false,
           result: null,
           error: null,
           loading: false

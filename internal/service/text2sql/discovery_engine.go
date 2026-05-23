@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/dataagent/desktop/internal/service/text2sql/internal/prompt"
 	"github.com/dataagent/desktop/internal/service/text2sql/internal/topology"
@@ -12,12 +13,13 @@ import (
 
 // DiscoveryEngine handles table discovery without vector databases
 type DiscoveryEngine struct {
-	cfg         *Config
-	graph       *topology.Graph
-	terminology map[string][]string // informal term -> []canonical terms
-	schemaHash  string              // cached schema hash for change detection
-	sampler     Sampler             // data sampler for LLM prompt enrichment
-	formatter   *PromptFormatter    // prompt formatter for sample data
+	cfg               *Config
+	graph             *topology.Graph
+	terminology       map[string][]string // informal term -> []canonical terms
+	schemaHash        string              // cached schema hash for change detection
+	sampler           Sampler             // data sampler for LLM prompt enrichment
+	formatter         *PromptFormatter    // prompt formatter for sample data
+	relevanceAssessor *RelevanceAssessor  // LLM-powered relevance assessment (optional)
 }
 
 // informalTerminology maps common business terms to database terminology
@@ -60,6 +62,17 @@ func NewDiscoveryEngine(cfg *Config) *DiscoveryEngine {
 	}
 
 	return de
+}
+
+// SetRelevanceAssessor injects the LLM relevance assessor for two-pass discovery.
+// Called by the Pipeline after creating the LLM generator.
+func (de *DiscoveryEngine) SetRelevanceAssessor(assessor *RelevanceAssessor) {
+	de.relevanceAssessor = assessor
+}
+
+// GetRelevanceAssessor returns the current relevance assessor for observability
+func (de *DiscoveryEngine) GetRelevanceAssessor() *RelevanceAssessor {
+	return de.relevanceAssessor
 }
 
 // BuildTopology scans database metadata and builds the topology graph
@@ -155,7 +168,8 @@ func (de *DiscoveryEngine) BuildTopology(ctx context.Context, db *sql.DB, dialec
 	return nil
 }
 
-// sampleTables performs data sampling for all tables in the graph
+// sampleTables performs data sampling for all tables in the graph.
+// Prioritizes enum coverage: fetches enough rows so every enum value is represented.
 func (de *DiscoveryEngine) sampleTables(ctx context.Context, db *sql.DB, dialect string) {
 	// Create dialect-aware sampler
 	sampler := NewTableSampler(dialect, de.cfg.Sampling.PIIFilterLevel)
@@ -171,34 +185,174 @@ func (de *DiscoveryEngine) sampleTables(ctx context.Context, db *sql.DB, dialect
 		// Create timeout context for per-table sampling (T020 foundation)
 		sampleCtx, cancel := context.WithTimeout(ctx, de.cfg.Sampling.SampleDataTimeout())
 
-		// Collect column names
-		var colNames []string
-		for _, col := range table.Columns {
-			colNames = append(colNames, col.Name)
+		var sample *topology.TableSample
+
+		// Step 1: Detect enum columns first (lightweight, high-value)
+		enumSets, _ := sampler.DetectEnumColumns(sampleCtx, db, tableName, table.Columns, &de.cfg.Sampling)
+
+		// Step 2: Sample rows with coverage-aware strategy
+		if de.cfg.Sampling.MaxRowsPerTable > 0 {
+			var colNames []string
+			for _, col := range table.Columns {
+				colNames = append(colNames, col.Name)
+			}
+
+			// Fetch an initial batch.
+			// Tables WITH enums: fetch up to 20 rows to maximize coverage chances.
+			// Tables WITHOUT enums: a single row is enough to show data shape.
+			batchCfg := de.cfg.Sampling
+			if len(enumSets) > 0 {
+				batchCfg.MaxRowsPerTable = max(batchCfg.MaxRowsPerTable, 20)
+			} else {
+				batchCfg.MaxRowsPerTable = 1
+			}
+
+			var err error
+			sample, err = sampler.SampleTable(sampleCtx, db, tableName, colNames, &batchCfg)
+			if err != nil {
+				fmt.Printf("[Sampling] Row sampling failed for %s: %v, falling back to enum-only\n", tableName, err)
+				// Don't skip the table — still attach enum values below.
+			}
+
+			// Step 3: Backfill missing enum values
+			if err == nil && len(enumSets) > 0 && sample != nil {
+				missing := findMissingEnumValues(sample, enumSets)
+				for _, m := range missing {
+					row, err := sampler.SampleRowByValue(sampleCtx, db, tableName, colNames, m.ColumnName, m.Value)
+					if err == nil && row != nil {
+						sample.Rows = append(sample.Rows, *row)
+						sample.RowCount++
+					} else if err != nil {
+						fmt.Printf("[Sampling] Backfill failed for %s.%s=%s: %v\n", tableName, m.ColumnName, m.Value, err)
+					}
+				}
+			}
+
+			// Step 4: Reduce to the minimal row set that still covers every enum value.
+			// No enums → keep the single row; with enums → greedy set-cover reduction.
+			if sample != nil {
+				sample.Rows = reduceSampleToEnumCoverage(sample.Rows, enumSets)
+				sample.RowCount = len(sample.Rows)
+			}
 		}
 
-		// Sample the table
-		sample, err := sampler.SampleTable(sampleCtx, db, tableName, colNames, &de.cfg.Sampling)
-		if err != nil {
-			// Graceful degradation: log and continue (T007a, T021 foundation)
-			table.HasSampling = true
-			cancel()
-			continue
-		}
-
-		// Detect enum columns
-		enumSets, err := sampler.DetectEnumColumns(sampleCtx, db, tableName, table.Columns, &de.cfg.Sampling)
-		if err == nil && len(enumSets) > 0 {
+		if len(enumSets) > 0 {
+			if sample == nil {
+				sample = &topology.TableSample{TableName: tableName}
+			}
 			sample.EnumColumns = enumSets
 		}
 
 		cancel()
 
 		if sample != nil {
+			sample.SampledAt = time.Now()
 			table.SampleData = sample
 			table.HasSampling = true
 		}
 	}
+}
+
+// missingEnum tracks an enum value not yet seen in sample rows
+type missingEnum struct {
+	ColumnName string
+	Value      string
+}
+
+// findMissingEnumValues returns enum values that don't appear in any sample row.
+func findMissingEnumValues(sample *topology.TableSample, enumSets []topology.EnumValueSet) []missingEnum {
+	if sample == nil || len(sample.Rows) == 0 {
+		// Nothing sampled yet — all enum values are missing
+		var all []missingEnum
+		for _, enum := range enumSets {
+			for _, v := range enum.Values {
+				all = append(all, missingEnum{ColumnName: enum.ColumnName, Value: v})
+			}
+		}
+		return all
+	}
+
+	var missing []missingEnum
+	for _, enum := range enumSets {
+		seen := make(map[string]bool)
+		for _, row := range sample.Rows {
+			if v, ok := row.Values[enum.ColumnName]; ok {
+				seen[v] = true
+			}
+		}
+		for _, v := range enum.Values {
+			if !seen[v] {
+				missing = append(missing, missingEnum{ColumnName: enum.ColumnName, Value: v})
+			}
+		}
+	}
+	return missing
+}
+
+// reduceSampleToEnumCoverage greedily selects the smallest subset of rows that
+// still covers every enum value at least once.  This trims redundant rows from
+// the initial batch while preserving the information the LLM actually needs.
+func reduceSampleToEnumCoverage(rows []topology.SampleRow, enumSets []topology.EnumValueSet) []topology.SampleRow {
+	if len(rows) == 0 || len(enumSets) == 0 {
+		return rows
+	}
+
+	// Build the universe of (column, value) pairs we need to cover.
+	type pair struct{ col, val string }
+	uncovered := make(map[pair]bool)
+	for _, enum := range enumSets {
+		for _, v := range enum.Values {
+			uncovered[pair{enum.ColumnName, v}] = true
+		}
+	}
+
+	// Pre-compute which pairs each row covers.
+	rowPairs := make([]map[pair]bool, len(rows))
+	for i, row := range rows {
+		rowPairs[i] = make(map[pair]bool)
+		for _, enum := range enumSets {
+			if v, ok := row.Values[enum.ColumnName]; ok {
+				rowPairs[i][pair{enum.ColumnName, v}] = true
+			}
+		}
+	}
+
+	// Greedy set-cover: repeatedly pick the row that covers the most uncovered pairs.
+	selected := make([]topology.SampleRow, 0, len(rows))
+	used := make(map[int]bool)
+	for len(uncovered) > 0 {
+		bestIdx := -1
+		bestCover := 0
+
+		for i := range rows {
+			if used[i] {
+				continue
+			}
+			cover := 0
+			for p := range rowPairs[i] {
+				if uncovered[p] {
+					cover++
+				}
+			}
+			if cover > bestCover {
+				bestCover = cover
+				bestIdx = i
+			}
+		}
+
+		if bestIdx == -1 || bestCover == 0 {
+			// No remaining row can help — we're done (or backfill failed)
+			break
+		}
+
+		selected = append(selected, rows[bestIdx])
+		used[bestIdx] = true
+		for p := range rowPairs[bestIdx] {
+			delete(uncovered, p)
+		}
+	}
+
+	return selected
 }
 
 // isViewOrSystemTable checks if a table should be excluded from sampling
@@ -273,20 +427,97 @@ type DiscoverResult struct {
 	MatchScores map[string]float64
 }
 
-// Discover finds relevant tables for a natural language query
+// Discover finds relevant tables for a natural language query (legacy, no context).
+// Use DiscoverWithContext for LLM-powered relevance assessment.
 func (de *DiscoveryEngine) Discover(query string) (*DiscoverResult, error) {
+	return de.DiscoverWithContext(nil, query)
+}
+
+// DiscoverWithContext finds relevant tables using LLM as the primary mechanism.
+// For small schemas, sends all tables directly to the LLM.
+// For large schemas, uses a two-stage LLM approach (names first, then full schemas).
+// Falls back to keyword-based discovery only when LLM fails.
+func (de *DiscoveryEngine) DiscoverWithContext(ctx context.Context, query string) (*DiscoverResult, error) {
 	if de.graph == nil || len(de.graph.Tables) == 0 {
 		return nil, fmt.Errorf("topology not built")
 	}
 
-	// Tokenize query and expand with informal terminology
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
+	totalTables := len(de.graph.Tables)
+	relevanceCfg := de.cfg.Discovery.Relevance
+
+	// === BYPASS: Small schemas or disabled ===
+	if !relevanceCfg.Enabled || totalTables < relevanceCfg.BypassThreshold || de.relevanceAssessor == nil {
+		allTables := make([]string, 0, totalTables)
+		allScores := make(map[string]float64)
+		for name := range de.graph.Tables {
+			allTables = append(allTables, name)
+			allScores[name] = 0.1
+		}
+		if de.cfg.Discovery.ExpandForeignKeys {
+			allTables = de.expandFKs(allTables)
+		}
+		return &DiscoverResult{
+			Tables:      allTables,
+			MatchScores: allScores,
+		}, nil
+	}
+
+	// Collect all table nodes
+	var allNodes []*topology.TableNode
+	for _, node := range de.graph.Tables {
+		allNodes = append(allNodes, node)
+	}
+
+	// === PRIMARY: LLM-driven discovery ===
+	var relevanceResult *RelevanceResult
+	var err error
+
+	if totalTables <= relevanceCfg.MaxTablesPerCall {
+		// Small schema: send all tables to LLM directly
+		relevanceResult, err = de.relevanceAssessor.Assess(ctx, de.schemaHash, query, allNodes)
+	} else {
+		// Large schema: two-stage LLM (names first, then full schemas)
+		relevanceResult, err = de.relevanceAssessor.AssessWithTwoStage(ctx, de.schemaHash, query, allNodes)
+	}
+
+	if err == nil && len(relevanceResult.Tables) > 0 {
+		// Build scores from LLM results
+		finalScores := make(map[string]float64)
+		for _, name := range relevanceResult.Tables {
+			finalScores[name] = 1.0
+			if relevanceResult.Confidence > 0 {
+				finalScores[name] = relevanceResult.Confidence
+			}
+		}
+
+		// NOTE: We do NOT expand foreign keys for LLM results.
+		// The LLM already understands relationships and will explicitly
+		// include related tables when they are needed for the query.
+		// FK expansion is only applied to keyword fallback results.
+		return &DiscoverResult{
+			Tables:      relevanceResult.Tables,
+			MatchScores: finalScores,
+		}, nil
+	}
+
+	// === FALLBACK: Keyword-based discovery ===
+	fmt.Printf("[Discovery] LLM discovery failed (%v), falling back to keyword-based discovery\n", err)
+	return de.discoverWithKeywords(query)
+}
+
+// discoverWithKeywords performs traditional keyword-based discovery.
+// Used as fallback when LLM-driven discovery fails.
+func (de *DiscoveryEngine) discoverWithKeywords(query string) (*DiscoverResult, error) {
 	originalTerms := tokenize(query)
 	if len(originalTerms) == 0 {
 		return nil, fmt.Errorf("query contains no searchable terms")
 	}
 	expandedTerms := de.expandTerms(originalTerms)
 
-	// Score each table
 	candidates := make(map[string]float64)
 	for tableName, table := range de.graph.Tables {
 		score := de.scoreTable(tableName, table, originalTerms, expandedTerms)
@@ -296,28 +527,25 @@ func (de *DiscoveryEngine) Discover(query string) (*DiscoverResult, error) {
 	}
 
 	if len(candidates) == 0 {
-		// Build a helpful error message with available table names
 		var tableNames []string
 		for name := range de.graph.Tables {
 			tableNames = append(tableNames, name)
 		}
-
 		var suggestion string
 		if len(tableNames) <= 10 {
 			suggestion = fmt.Sprintf("Available tables: %v", tableNames)
 		} else {
 			suggestion = fmt.Sprintf("Database has %d tables. Try using specific table names from your schema.", len(tableNames))
 		}
-
 		return nil, fmt.Errorf("no tables matched the query terms '%s': %s. %s",
 			strings.Join(originalTerms, ", "),
 			"the query may be unrelated to the database schema or too vague",
 			suggestion)
 	}
 
-	// Sort by score and take top N
-	var result []string
-	for len(result) < de.cfg.Discovery.MaxCandidateTables && len(candidates) > 0 {
+	// Sort candidates by score
+	var keywordResults []string
+	for len(keywordResults) < de.cfg.Discovery.MaxCandidateTables && len(candidates) > 0 {
 		bestTable := ""
 		bestScore := -1.0
 		for name, score := range candidates {
@@ -327,26 +555,24 @@ func (de *DiscoveryEngine) Discover(query string) (*DiscoverResult, error) {
 			}
 		}
 		if bestTable != "" {
-			result = append(result, bestTable)
+			keywordResults = append(keywordResults, bestTable)
 			delete(candidates, bestTable)
 		}
 	}
 
-	// Build match scores for result tables
 	matchScores := make(map[string]float64)
-	for _, name := range result {
+	for _, name := range keywordResults {
 		if table, ok := de.graph.GetTable(name); ok {
 			matchScores[name] = de.scoreTable(name, table, originalTerms, expandedTerms)
 		}
 	}
 
-	// Expand via foreign keys if enabled
 	if de.cfg.Discovery.ExpandForeignKeys {
-		result = de.expandFKs(result)
+		keywordResults = de.expandFKs(keywordResults)
 	}
 
 	return &DiscoverResult{
-		Tables:      result,
+		Tables:      keywordResults,
 		MatchScores: matchScores,
 	}, nil
 }

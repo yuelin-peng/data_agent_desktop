@@ -29,6 +29,10 @@ type Sampler interface {
 	// SampleTable retrieves representative rows from a table
 	SampleTable(ctx context.Context, db *sql.DB, tableName string, columns []string, cfg *SamplingConfig) (*topology.TableSample, error)
 
+	// SampleRowByValue fetches a single row where columnName = value.
+	// Used to backfill missing enum values so the prompt covers all possibilities.
+	SampleRowByValue(ctx context.Context, db *sql.DB, tableName string, columns []string, columnName string, value string) (*topology.SampleRow, error)
+
 	// DetectEnumColumns identifies enumeration-like columns and collects their distinct values
 	DetectEnumColumns(ctx context.Context, db *sql.DB, tableName string, columns []topology.ColumnNode, cfg *SamplingConfig) ([]topology.EnumValueSet, error)
 
@@ -125,16 +129,16 @@ func (s *TableSampler) SampleTable(ctx context.Context, db *sql.DB, tableName st
 	}
 	defer rows.Close()
 
-	// Get column names from result if not provided
-	cols := columns
-	if len(cols) == 0 {
-		colTypes, err := rows.ColumnTypes()
-		if err != nil {
-			return nil, err
-		}
-		for _, ct := range colTypes {
-			cols = append(cols, ct.Name())
-		}
+	// Get actual column names from the query result.
+	// This is more reliable than using the topology columns, which can drift
+	// from the real table schema (e.g. columns added/dropped after topology build).
+	colTypes, err := rows.ColumnTypes()
+	if err != nil {
+		return nil, err
+	}
+	var cols []string
+	for _, ct := range colTypes {
+		cols = append(cols, ct.Name())
 	}
 
 	var sampleRows []topology.SampleRow
@@ -145,12 +149,13 @@ func (s *TableSampler) SampleTable(ctx context.Context, db *sql.DB, tableName st
 			scanPtrs[i] = &scanArgs[i]
 		}
 		if err := rows.Scan(scanPtrs...); err != nil {
+			fmt.Printf("[Sampler] Scan error for %s, skipping row: %v\n", tableName, err)
 			continue // skip problematic rows
 		}
 
 		values := make(map[string]string)
 		for i, col := range cols {
-			values[col] = fmt.Sprintf("%v", scanArgs[i])
+			values[col] = formatSampleValue(scanArgs[i])
 		}
 
 		// Apply PII filtering
@@ -172,6 +177,57 @@ func (s *TableSampler) SampleTable(ctx context.Context, db *sql.DB, tableName st
 	s.cache[key] = sample
 
 	return sample, rows.Err()
+}
+
+// SampleRowByValue fetches one row where columnName equals the given value.
+// Uses LIMIT 1 to minimize data transfer. Returns nil if no matching row exists.
+func (s *TableSampler) SampleRowByValue(ctx context.Context, db *sql.DB, tableName string, columns []string, columnName string, value string) (*topology.SampleRow, error) {
+	if db == nil {
+		return nil, fmt.Errorf("database connection is nil")
+	}
+
+	queries := topology.SamplingQueriesForDialect(s.dialect)
+	query := queries.BuildRowByValue(tableName, columnName, value)
+
+	rows, err := db.QueryContext(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	if !rows.Next() {
+		return nil, nil // no matching row
+	}
+
+	// Discover actual columns from the query result (same reliability fix as SampleTable)
+	colTypes, err := rows.ColumnTypes()
+	if err != nil {
+		return nil, err
+	}
+	var cols []string
+	for _, ct := range colTypes {
+		cols = append(cols, ct.Name())
+	}
+
+	scanArgs := make([]interface{}, len(cols))
+	scanPtrs := make([]interface{}, len(cols))
+	for i := range scanArgs {
+		scanPtrs[i] = &scanArgs[i]
+	}
+	if err := rows.Scan(scanPtrs...); err != nil {
+		return nil, err
+	}
+
+	values := make(map[string]string)
+	for i, col := range cols {
+		values[col] = formatSampleValue(scanArgs[i])
+	}
+
+	if s.pii != nil {
+		values = s.pii.FilterRow(values, cols)
+	}
+
+	return &topology.SampleRow{Values: values}, nil
 }
 
 // isEnumCandidate checks if a column is likely an enum based on name, data type, or comment
@@ -287,6 +343,59 @@ func (s *TableSampler) DetectEnumColumns(ctx context.Context, db *sql.DB, tableN
 	}
 
 	return enumSets, nil
+}
+
+// formatSampleValue converts a scanned database value to a clean string representation.
+// Handles []byte (UUIDs, binary), nil (NULL), and long text gracefully.
+func formatSampleValue(v interface{}) string {
+	if v == nil {
+		return "NULL"
+	}
+
+	switch val := v.(type) {
+	case []byte:
+		// Database drivers often return strings/UUIDs as []byte
+		s := string(val)
+		// If it's printable ASCII (likely text/UUID), use as string
+		if isPrintableASCII(s) {
+			return truncateString(s, 100)
+		}
+		// Binary data: show hex prefix + length
+		return fmt.Sprintf("<binary:%d bytes>", len(val))
+	case string:
+		return truncateString(val, 100)
+	case time.Time:
+		return val.Format("2006-01-02 15:04:05")
+	case float64:
+		// Avoid scientific notation for simple numbers
+		if val == float64(int64(val)) {
+			return fmt.Sprintf("%.0f", val)
+		}
+		return fmt.Sprintf("%g", val)
+	default:
+		return fmt.Sprintf("%v", v)
+	}
+}
+
+// isPrintableASCII reports whether s contains only printable ASCII characters.
+func isPrintableASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < 32 || s[i] > 126 {
+			return false
+		}
+	}
+	return len(s) > 0
+}
+
+// truncateString truncates s to maxLen and appends "..." if truncated.
+func truncateString(s string, maxLen int) string {
+	if len(s) <= maxLen {
+		return s
+	}
+	if maxLen <= 3 {
+		return s[:maxLen]
+	}
+	return s[:maxLen-3] + "..."
 }
 
 // countRows returns the number of rows in a table (helper for T007a)

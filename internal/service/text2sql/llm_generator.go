@@ -94,7 +94,7 @@ func (lg *LLMGenerator) generateFromPrompt(ctx context.Context, promptText strin
 
 	var lastErr error
 	for attempt := 0; attempt <= maxRetries; attempt++ {
-		genCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		genCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
 
 		completion, err := llms.GenerateFromSinglePrompt(genCtx, lg.llm, promptText,
 			llms.WithTemperature(lg.cfg.LLM.Temperature),

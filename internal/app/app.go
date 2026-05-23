@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"log"
 	"time"
 
 	"github.com/dataagent/desktop/internal/auditor"
@@ -37,6 +38,9 @@ type App struct {
 
 // NewApp creates a new App instance
 func NewApp() *App {
+	// Configure log format: time + file + line number
+	log.SetFlags(log.LstdFlags | log.Lshortfile)
+
 	dataDir, err := repository.DataDir()
 	if err != nil {
 		panic("failed to initialize data directory: " + err.Error())

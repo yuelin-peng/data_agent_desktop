@@ -16,6 +16,7 @@ type LLMConfig struct {
 	Provider    string  `yaml:"provider"`
 	Endpoint    string  `yaml:"endpoint"`
 	Model       string  `yaml:"model"`
+	APIKey      string  `yaml:"api_key"`
 	Temperature float64 `yaml:"temperature"`
 	MaxTokens   int     `yaml:"max_tokens"`
 }

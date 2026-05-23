@@ -45,7 +45,7 @@ func TestClient_SendChat(t *testing.T) {
 		{Role: "user", Content: "Hello"},
 	}
 
-	resp, err := client.SendChat(server.URL, "test-model", "test-key", messages)
+	resp, err := client.SendChat(server.URL, "test-model", "test-key", messages, 0.7, 2048)
 	if err != nil {
 		t.Fatalf("Expected successful chat, got: %v", err)
 	}

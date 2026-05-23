@@ -32,6 +32,7 @@ type AppModelBindings struct {
 	keyring        *repository.KeyringService
 	registryLoader *llm.RegistryLoader
 	llmClient      *llm.Client
+	activeModelID  string // tracks the user-selected model ID
 }
 
 // NewAppModelBindings creates model management bindings
@@ -83,7 +84,15 @@ func (b *AppModelBindings) ListModelConfigurations() ([]*ModelConfigDTO, error) 
 
 // GetActiveModel returns the currently selected model
 func (b *AppModelBindings) GetActiveModel() (*ModelConfigDTO, error) {
-	// For MVP, return the first pre-configured free model
+	// If user has explicitly selected a model, return it
+	if b.activeModelID != "" {
+		config, err := b.modelRepo.Get(b.activeModelID)
+		if err == nil && config.IsEnabled {
+			return toDTO(config), nil
+		}
+		// If the active model is gone/disabled, fall through
+	}
+	// Fallback: return the first pre-configured free model
 	configs, err := b.modelRepo.ListPreconfigured()
 	if err != nil {
 		return nil, err
@@ -98,10 +107,15 @@ func (b *AppModelBindings) GetActiveModel() (*ModelConfigDTO, error) {
 
 // SetActiveModel sets the currently selected model for chat
 func (b *AppModelBindings) SetActiveModel(modelConfigID string) error {
-	// Validation will be stored in a preference repository in future iterations
-	// For MVP, we validate the model exists
-	_, err := b.modelRepo.Get(modelConfigID)
-	return err
+	config, err := b.modelRepo.Get(modelConfigID)
+	if err != nil {
+		return err
+	}
+	if !config.IsEnabled {
+		return fmt.Errorf("model is disabled")
+	}
+	b.activeModelID = modelConfigID
+	return nil
 }
 
 // AddModelConfiguration creates a new model configuration

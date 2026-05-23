@@ -22,8 +22,10 @@ type ChatMessage struct {
 
 // ChatRequest represents an OpenAI-compatible chat completion request
 type ChatRequest struct {
-	Model    string        `json:"model"`
-	Messages []ChatMessage `json:"messages"`
+	Model       string        `json:"model"`
+	Messages    []ChatMessage `json:"messages"`
+	Temperature float64       `json:"temperature,omitempty"`
+	MaxTokens   int           `json:"max_tokens,omitempty"`
 }
 
 // ChatResponse represents an OpenAI-compatible chat completion response
@@ -47,10 +49,12 @@ func NewClient() *Client {
 }
 
 // SendChat sends a chat completion request to the specified endpoint
-func (c *Client) SendChat(baseURL, modelIdentifier, apiKey string, messages []ChatMessage) (*ChatResponse, error) {
+func (c *Client) SendChat(baseURL, modelIdentifier, apiKey string, messages []ChatMessage, temperature float64, maxTokens int) (*ChatResponse, error) {
 	reqBody := ChatRequest{
-		Model:    modelIdentifier,
-		Messages: messages,
+		Model:       modelIdentifier,
+		Messages:    messages,
+		Temperature: temperature,
+		MaxTokens:   maxTokens,
 	}
 
 	jsonBody, err := json.Marshal(reqBody)

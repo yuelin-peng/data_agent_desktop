@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dataagent/desktop/internal/service/llm"
 	"github.com/dataagent/desktop/internal/service/text2sql/internal/prompt"
 	"github.com/tmc/langchaingo/llms"
 	"github.com/tmc/langchaingo/llms/ollama"
@@ -15,14 +16,15 @@ import (
 // RetryCallback is called on each retry attempt
 type RetryCallback func(attempt int, maxRetries int, backoff time.Duration)
 
-// LLMGenerator generates SQL using a local LLM via langchaingo
+// LLMGenerator generates SQL using either a local LLM (Ollama) or a universal OpenAI-compatible API
 type LLMGenerator struct {
 	cfg     *Config
-	llm     llms.Model
+	llm     llms.Model  // langchaingo model for Ollama
+	client  *llm.Client // universal client for OpenAI-compatible APIs
 	onRetry RetryCallback
 }
 
-// NewLLMGenerator creates a new LLM generator with Ollama adapter
+// NewLLMGenerator creates a new LLM generator
 func NewLLMGenerator(cfg *Config) *LLMGenerator {
 	return &LLMGenerator{cfg: cfg}
 }
@@ -32,21 +34,24 @@ func (lg *LLMGenerator) SetRetryCallback(cb RetryCallback) {
 	lg.onRetry = cb
 }
 
-// initLLM lazily initializes the Ollama connection
+// initLLM lazily initializes the LLM connection (Ollama or universal)
 func (lg *LLMGenerator) initLLM() error {
-	if lg.llm != nil {
+	if lg.llm != nil || lg.client != nil {
 		return nil
 	}
 
-	llm, err := ollama.New(
-		ollama.WithModel(lg.cfg.LLM.Model),
-		ollama.WithServerURL(lg.cfg.LLM.Endpoint),
-	)
-	if err != nil {
-		return fmt.Errorf("failed to connect to Ollama at %s (is it running?): %w", lg.cfg.LLM.Endpoint, err)
+	if lg.cfg.LLM.Provider == "ollama" {
+		ollm, err := ollama.New(
+			ollama.WithModel(lg.cfg.LLM.Model),
+			ollama.WithServerURL(lg.cfg.LLM.Endpoint),
+		)
+		if err != nil {
+			return fmt.Errorf("failed to connect to Ollama at %s (is it running?): %w", lg.cfg.LLM.Endpoint, err)
+		}
+		lg.llm = ollm
+	} else {
+		lg.client = llm.NewClient()
 	}
-
-	lg.llm = llm
 	return nil
 }
 
@@ -111,17 +116,20 @@ func (lg *LLMGenerator) generateFromPrompt(ctx context.Context, promptText strin
 
 	var lastErr error
 	for attempt := 0; attempt <= maxRetries; attempt++ {
-		genCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
+		var completion string
+		var err error
 
-		completion, err := llms.GenerateFromSinglePrompt(genCtx, lg.llm, promptText,
-			llms.WithTemperature(lg.cfg.LLM.Temperature),
-			llms.WithMaxTokens(lg.cfg.LLM.MaxTokens),
-		)
-		cancel()
+		if lg.llm != nil {
+			// Ollama path via langchaingo
+			completion, err = lg.generateWithOllama(ctx, promptText)
+		} else {
+			// Universal OpenAI-compatible API path
+			completion, err = lg.generateWithUniversalClient(ctx, promptText)
+		}
 
 		if err == nil {
 			if len(strings.TrimSpace(completion)) == 0 {
-				return "", fmt.Errorf("LLM returned empty response. Please check: (1) Ollama is running, (2) model '%s' is pulled (run: ollama pull %s), (3) model has enough context window for the schema", lg.cfg.LLM.Model, lg.cfg.LLM.Model)
+				return "", fmt.Errorf("LLM returned empty response. Please check: (1) service is running, (2) model '%s' is available, (3) model has enough context window for the schema", lg.cfg.LLM.Model)
 			}
 			if attempt > 0 {
 				log.Printf("[LLM] Generation succeeded after %d retry(s)\n", attempt)
@@ -133,7 +141,7 @@ func (lg *LLMGenerator) generateFromPrompt(ctx context.Context, promptText strin
 		lastErr = err
 
 		// Only retry on timeout / context deadline exceeded
-		if genCtx.Err() != context.DeadlineExceeded && ctx.Err() != context.DeadlineExceeded {
+		if ctx.Err() != context.DeadlineExceeded {
 			// Non-timeout error, fail immediately
 			return "", fmt.Errorf("LLM generation failed: %w", err)
 		}
@@ -153,7 +161,45 @@ func (lg *LLMGenerator) generateFromPrompt(ctx context.Context, promptText strin
 		}
 	}
 
-	return "", fmt.Errorf("LLM generation timed out after %d attempt(s) with exponential backoff (Ollama may be slow or unavailable): %w", maxRetries+1, lastErr)
+	return "", fmt.Errorf("LLM generation timed out after %d attempt(s) with exponential backoff: %w", maxRetries+1, lastErr)
+}
+
+func (lg *LLMGenerator) generateWithOllama(ctx context.Context, promptText string) (string, error) {
+	genCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+
+	completion, err := llms.GenerateFromSinglePrompt(genCtx, lg.llm, promptText,
+		llms.WithTemperature(lg.cfg.LLM.Temperature),
+		llms.WithMaxTokens(lg.cfg.LLM.MaxTokens),
+	)
+	if err != nil {
+		return "", err
+	}
+	return completion, nil
+}
+
+func (lg *LLMGenerator) generateWithUniversalClient(ctx context.Context, promptText string) (string, error) {
+	messages := []llm.ChatMessage{
+		{Role: "user", Content: promptText},
+	}
+
+	resp, err := lg.client.SendChat(
+		lg.cfg.LLM.Endpoint,
+		lg.cfg.LLM.Model,
+		lg.cfg.LLM.APIKey,
+		messages,
+		lg.cfg.LLM.Temperature,
+		lg.cfg.LLM.MaxTokens,
+	)
+	if err != nil {
+		return "", err
+	}
+
+	if len(resp.Choices) == 0 {
+		return "", fmt.Errorf("LLM returned no choices")
+	}
+
+	return resp.Choices[0].Message.Content, nil
 }
 
 // extractSQL cleans LLM output to extract raw SQL

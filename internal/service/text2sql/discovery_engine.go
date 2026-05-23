@@ -197,9 +197,15 @@ func (de *DiscoveryEngine) sampleTables(ctx context.Context, db *sql.DB, dialect
 				colNames = append(colNames, col.Name)
 			}
 
-			// Fetch an initial batch large enough to likely cover enums
+			// Fetch an initial batch.
+			// Tables WITH enums: fetch up to 20 rows to maximize coverage chances.
+			// Tables WITHOUT enums: a single row is enough to show data shape.
 			batchCfg := de.cfg.Sampling
-			batchCfg.MaxRowsPerTable = max(batchCfg.MaxRowsPerTable, 20)
+			if len(enumSets) > 0 {
+				batchCfg.MaxRowsPerTable = max(batchCfg.MaxRowsPerTable, 20)
+			} else {
+				batchCfg.MaxRowsPerTable = 1
+			}
 
 			var err error
 			sample, err = sampler.SampleTable(sampleCtx, db, tableName, colNames, &batchCfg)
@@ -222,8 +228,7 @@ func (de *DiscoveryEngine) sampleTables(ctx context.Context, db *sql.DB, dialect
 			}
 
 			// Step 4: Reduce to the minimal row set that still covers every enum value.
-			// The initial batch may contain many redundant rows; keep only the ones
-			// that contribute new enum coverage.
+			// No enums → keep the single row; with enums → greedy set-cover reduction.
 			sample.Rows = reduceSampleToEnumCoverage(sample.Rows, enumSets)
 			sample.RowCount = len(sample.Rows)
 		}

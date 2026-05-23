@@ -1,7 +1,7 @@
 package app
 
 import (
-	"fmt"
+	"log"
 	"time"
 
 	"github.com/dataagent/desktop/internal/model"
@@ -98,7 +98,7 @@ func (a *App) QueryExecute(request model.QueryRequestDTO) (model.QueryResultDTO,
 
 	if err := a.queryRepo.Create(&session); err != nil {
 		// Non-fatal: log but don't fail the query
-		fmt.Printf("failed to save query session: %v\n", err)
+		log.Printf("failed to save query session: %v\n", err)
 	}
 
 	return model.QueryResultDTO{

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
@@ -331,7 +332,7 @@ func (ra *RelevanceAssessor) callLLMWithRetry(ctx context.Context, promptText st
 	for attempt := 0; attempt <= ra.config.MaxRetries; attempt++ {
 		if attempt > 0 {
 			backoff := time.Duration(attempt*ra.config.RetryBackoffMs) * time.Millisecond
-			fmt.Printf("[Relevance] Retry attempt %d/%d after %v backoff\n", attempt, ra.config.MaxRetries, backoff)
+			log.Printf("[Relevance] Retry attempt %d/%d after %v backoff\n", attempt, ra.config.MaxRetries, backoff)
 			time.Sleep(backoff)
 		}
 
@@ -364,7 +365,7 @@ func (ra *RelevanceAssessor) callLLMWithRetry(ctx context.Context, promptText st
 
 		// Success
 		if attempt > 0 {
-			fmt.Printf("[Relevance] LLM call succeeded after %d retry(s)\n", attempt)
+			log.Printf("[Relevance] LLM call succeeded after %d retry(s)\n", attempt)
 		}
 		return response, nil
 	}

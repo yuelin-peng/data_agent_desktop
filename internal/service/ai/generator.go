@@ -3,6 +3,7 @@ package ai
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 
 	"github.com/dataagent/desktop/internal/model"
 )
@@ -41,6 +42,9 @@ func (g *Generator) Generate(ctx MCPContext, question string) (*GenerationResult
 
 // GenerateWithModel creates SQL using a specific model configuration
 func (g *Generator) GenerateWithModel(ctx MCPContext, question string, modelConfig *model.ModelConfiguration) (*GenerationResult, error) {
+	log.Printf("[LLM] Using model: %s (provider=%s, baseURL=%s, modelID=%s)",
+		modelConfig.Name, modelConfig.Provider, modelConfig.BaseURL, modelConfig.ModelIdentifier)
+
 	if g.useMock && g.mockLLM != nil {
 		return g.generateMock(question)
 	}

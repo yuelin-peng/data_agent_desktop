@@ -3,6 +3,7 @@ package text2sql
 import (
 	"context"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
@@ -61,7 +62,7 @@ func (lg *LLMGenerator) Generate(ctx context.Context, dialect string, query stri
 		return "", err
 	}
 
-	fmt.Printf("[LLM] Extracted SQL: %s\n", sql)
+	log.Printf("[LLM] Extracted SQL: %s\n", sql)
 	return sql, nil
 }
 
@@ -105,8 +106,8 @@ func (lg *LLMGenerator) generateFromPrompt(ctx context.Context, promptText strin
 		maxRetries = 3
 	}
 
-	fmt.Printf("[LLM] Prompt length: %d chars\n", len(promptText))
-	fmt.Printf("[LLM] Prompt:\n%s\n", promptText)
+	log.Printf("[LLM] Prompt length: %d chars\n", len(promptText))
+	log.Printf("[LLM] Prompt:\n%s\n", promptText)
 
 	var lastErr error
 	for attempt := 0; attempt <= maxRetries; attempt++ {
@@ -123,9 +124,9 @@ func (lg *LLMGenerator) generateFromPrompt(ctx context.Context, promptText strin
 				return "", fmt.Errorf("LLM returned empty response. Please check: (1) Ollama is running, (2) model '%s' is pulled (run: ollama pull %s), (3) model has enough context window for the schema", lg.cfg.LLM.Model, lg.cfg.LLM.Model)
 			}
 			if attempt > 0 {
-				fmt.Printf("[LLM] Generation succeeded after %d retry(s)\n", attempt)
+				log.Printf("[LLM] Generation succeeded after %d retry(s)\n", attempt)
 			}
-			fmt.Printf("[LLM] Raw response length: %d chars\n", len(completion))
+			log.Printf("[LLM] Raw response length: %d chars\n", len(completion))
 			return completion, nil
 		}
 
@@ -139,7 +140,7 @@ func (lg *LLMGenerator) generateFromPrompt(ctx context.Context, promptText strin
 
 		if attempt < maxRetries {
 			backoff := time.Duration(1<<attempt) * time.Second // 1s, 2s, 4s, ...
-			fmt.Printf("[LLM] Generation timeout (attempt %d/%d), retrying in %v...\n", attempt+1, maxRetries, backoff)
+			log.Printf("[LLM] Generation timeout (attempt %d/%d), retrying in %v...\n", attempt+1, maxRetries, backoff)
 			if lg.onRetry != nil {
 				lg.onRetry(attempt+1, maxRetries, backoff)
 			}

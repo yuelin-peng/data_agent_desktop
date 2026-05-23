@@ -2,7 +2,7 @@ package text2sql
 
 import (
 	"encoding/json"
-	"fmt"
+	"log"
 	"sync"
 
 	"github.com/dataagent/desktop/internal/service/text2sql/pkg/events"
@@ -58,20 +58,20 @@ func (sm *StreamManager) Emit(sessionID string, event events.StreamEvent) bool {
 	sm.mu.RUnlock()
 
 	if !ok {
-		fmt.Printf("[StreamManager] Emit failed: session %s not found\n", sessionID)
+		log.Printf("[StreamManager] Emit failed: session %s not found\n", sessionID)
 		return false
 	}
 
 	select {
 	case stream.EventCh <- event:
-		fmt.Printf("[StreamManager] Event emitted to session %s: type=%s\n", sessionID, event.Event)
+		log.Printf("[StreamManager] Event emitted to session %s: type=%s\n", sessionID, event.Event)
 		return true
 	case <-stream.DoneCh:
-		fmt.Printf("[StreamManager] Emit failed: session %s is done\n", sessionID)
+		log.Printf("[StreamManager] Emit failed: session %s is done\n", sessionID)
 		return false
 	default:
 		// Channel full, drop event
-		fmt.Printf("[StreamManager] Emit failed: session %s channel is full\n", sessionID)
+		log.Printf("[StreamManager] Emit failed: session %s channel is full\n", sessionID)
 		return false
 	}
 }

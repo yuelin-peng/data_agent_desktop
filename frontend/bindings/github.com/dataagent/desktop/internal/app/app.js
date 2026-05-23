@@ -17,6 +17,26 @@ import { Call as $Call, CancellablePromise as $CancellablePromise, Create as $Cr
 // @ts-ignore: Unused imports
 import * as model$0 from "../model/models.js";
 
+// eslint-disable-next-line @typescript-eslint/ban-ts-comment
+// @ts-ignore: Unused imports
+import * as $models from "./models.js";
+
+/**
+ * AddModelConfiguration creates a new model configuration
+ * @param {string} name
+ * @param {string} provider
+ * @param {string} baseUrl
+ * @param {string} modelIdentifier
+ * @param {string} classification
+ * @param {number} contextWindow
+ * @returns {$CancellablePromise<$models.ModelConfigDTO | null>}
+ */
+export function AddModelConfiguration(name, provider, baseUrl, modelIdentifier, classification, contextWindow) {
+    return $Call.ByID(1242039537, name, provider, baseUrl, modelIdentifier, classification, contextWindow).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType1($result);
+    }));
+}
+
 /**
  * AliasCreate creates a new field alias
  * @param {model$0.FieldAliasDTO} alias
@@ -24,7 +44,7 @@ import * as model$0 from "../model/models.js";
  */
 export function AliasCreate(alias) {
     return $Call.ByID(731207579, alias).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType0($result);
+        return $$createType2($result);
     }));
 }
 
@@ -44,8 +64,18 @@ export function AliasDelete(id) {
  */
 export function AliasList(connectionID) {
     return $Call.ByID(3805607699, connectionID).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType1($result);
+        return $$createType3($result);
     }));
+}
+
+/**
+ * ClassifyEndpoint checks the registry for a known classification
+ * @param {string} baseUrl
+ * @param {string} modelIdentifier
+ * @returns {$CancellablePromise<string>}
+ */
+export function ClassifyEndpoint(baseUrl, modelIdentifier) {
+    return $Call.ByID(78775654, baseUrl, modelIdentifier);
 }
 
 /**
@@ -63,7 +93,7 @@ export function ConnectionBindings() {
  */
 export function ConnectionCreate(profile) {
     return $Call.ByID(2012353997, profile).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType2($result);
+        return $$createType4($result);
     }));
 }
 
@@ -83,7 +113,7 @@ export function ConnectionDelete(id) {
  */
 export function ConnectionGetSchema(id) {
     return $Call.ByID(3313073672, id).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType3($result);
+        return $$createType5($result);
     }));
 }
 
@@ -93,7 +123,7 @@ export function ConnectionGetSchema(id) {
  */
 export function ConnectionList() {
     return $Call.ByID(1687236337).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType4($result);
+        return $$createType6($result);
     }));
 }
 
@@ -104,7 +134,7 @@ export function ConnectionList() {
  */
 export function ConnectionTest(profile) {
     return $Call.ByID(1850072949, profile).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType5($result);
+        return $$createType7($result);
     }));
 }
 
@@ -116,7 +146,7 @@ export function ConnectionTest(profile) {
  */
 export function DashboardAddWidget(dashboardID, widget) {
     return $Call.ByID(999199878, dashboardID, widget).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType6($result);
+        return $$createType8($result);
     }));
 }
 
@@ -136,7 +166,7 @@ export function DashboardBindings() {
  */
 export function DashboardCreate(name, description) {
     return $Call.ByID(2388583831, name, description).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType6($result);
+        return $$createType8($result);
     }));
 }
 
@@ -156,7 +186,7 @@ export function DashboardDelete(id) {
  */
 export function DashboardGet(id) {
     return $Call.ByID(2333524681, id).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType6($result);
+        return $$createType8($result);
     }));
 }
 
@@ -166,7 +196,7 @@ export function DashboardGet(id) {
  */
 export function DashboardList() {
     return $Call.ByID(3754972983).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType8($result);
+        return $$createType10($result);
     }));
 }
 
@@ -178,7 +208,7 @@ export function DashboardList() {
  */
 export function DashboardRemoveWidget(dashboardID, widgetID) {
     return $Call.ByID(566927315, dashboardID, widgetID).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType6($result);
+        return $$createType8($result);
     }));
 }
 
@@ -189,7 +219,26 @@ export function DashboardRemoveWidget(dashboardID, widgetID) {
  */
 export function DashboardUpdate(dashboard) {
     return $Call.ByID(2825532286, dashboard).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType6($result);
+        return $$createType8($result);
+    }));
+}
+
+/**
+ * DeleteModelConfiguration removes a configuration and its API key
+ * @param {string} id
+ * @returns {$CancellablePromise<void>}
+ */
+export function DeleteModelConfiguration(id) {
+    return $Call.ByID(2052460051, id);
+}
+
+/**
+ * DiscoverLocalModels scans for available local models
+ * @returns {$CancellablePromise<(model$0.LocalModelInfo | null)[]>}
+ */
+export function DiscoverLocalModels() {
+    return $Call.ByID(103805991).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType13($result);
     }));
 }
 
@@ -217,7 +266,7 @@ export function ExportBindings() {
  */
 export function ExportChartAsImage(sessionID, format) {
     return $Call.ByID(729327542, sessionID, format).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType9($result);
+        return $$createType14($result);
     }));
 }
 
@@ -228,7 +277,38 @@ export function ExportChartAsImage(sessionID, format) {
  */
 export function ExportDashboardAsPDF(dashboardID) {
     return $Call.ByID(1875533305, dashboardID).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType9($result);
+        return $$createType14($result);
+    }));
+}
+
+/**
+ * GetActiveModel returns the currently selected model
+ * @returns {$CancellablePromise<$models.ModelConfigDTO | null>}
+ */
+export function GetActiveModel() {
+    return $Call.ByID(3123599818).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType1($result);
+    }));
+}
+
+/**
+ * GetRegistryVersion returns the current registry version
+ * @returns {$CancellablePromise<string>}
+ */
+export function GetRegistryVersion() {
+    return $Call.ByID(2826723952);
+}
+
+/**
+ * ImportLocalModel creates a ModelConfiguration from a detected local model
+ * @param {string} name
+ * @param {string} provider
+ * @param {string} baseUrl
+ * @returns {$CancellablePromise<$models.ModelConfigDTO | null>}
+ */
+export function ImportLocalModel(name, provider, baseUrl) {
+    return $Call.ByID(504790168, name, provider, baseUrl).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType1($result);
     }));
 }
 
@@ -255,7 +335,7 @@ export function KnowledgeDocumentDelete(id) {
  */
 export function KnowledgeDocumentList() {
     return $Call.ByID(3432095614).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType11($result);
+        return $$createType16($result);
     }));
 }
 
@@ -267,7 +347,17 @@ export function KnowledgeDocumentList() {
  */
 export function KnowledgeDocumentUpload(filename, content) {
     return $Call.ByID(944956855, filename, content).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType12($result);
+        return $$createType17($result);
+    }));
+}
+
+/**
+ * ListModelConfigurations returns all enabled model configurations
+ * @returns {$CancellablePromise<($models.ModelConfigDTO | null)[]>}
+ */
+export function ListModelConfigurations() {
+    return $Call.ByID(3738240577).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType18($result);
     }));
 }
 
@@ -278,7 +368,7 @@ export function KnowledgeDocumentUpload(filename, content) {
  */
 export function MetricCreate(metric) {
     return $Call.ByID(3456354629, metric).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType13($result);
+        return $$createType19($result);
     }));
 }
 
@@ -298,7 +388,7 @@ export function MetricDelete(id) {
  */
 export function MetricList(connectionID) {
     return $Call.ByID(3419145865, connectionID).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType14($result);
+        return $$createType20($result);
     }));
 }
 
@@ -345,7 +435,7 @@ export function QueryBindings() {
  */
 export function QueryExecute(request) {
     return $Call.ByID(4145391106, request).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType15($result);
+        return $$createType21($result);
     }));
 }
 
@@ -357,7 +447,7 @@ export function QueryExecute(request) {
  */
 export function QueryHistoryList(connectionID, limit) {
     return $Call.ByID(485655677, connectionID, limit).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType17($result);
+        return $$createType23($result);
     }));
 }
 
@@ -368,8 +458,34 @@ export function QueryHistoryList(connectionID, limit) {
  */
 export function QueryReExecute(sessionID) {
     return $Call.ByID(1780196629, sessionID).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType15($result);
+        return $$createType21($result);
     }));
+}
+
+/**
+ * RefreshRegistry updates the local cache of the free endpoint registry
+ * @returns {$CancellablePromise<void>}
+ */
+export function RefreshRegistry() {
+    return $Call.ByID(2934364751);
+}
+
+/**
+ * RemoveModelAPIKey deletes the stored API key for a configuration
+ * @param {string} modelConfigID
+ * @returns {$CancellablePromise<void>}
+ */
+export function RemoveModelAPIKey(modelConfigID) {
+    return $Call.ByID(3257171361, modelConfigID);
+}
+
+/**
+ * SetActiveModel sets the currently selected model for chat
+ * @param {string} modelConfigID
+ * @returns {$CancellablePromise<void>}
+ */
+export function SetActiveModel(modelConfigID) {
+    return $Call.ByID(3882543334, modelConfigID);
 }
 
 /**
@@ -378,6 +494,38 @@ export function QueryReExecute(sessionID) {
  */
 export function SetContext() {
     return $Call.ByID(2942983094);
+}
+
+/**
+ * SetModelAPIKey stores an API key for a paid model configuration
+ * @param {string} modelConfigID
+ * @param {string} apiKey
+ * @returns {$CancellablePromise<void>}
+ */
+export function SetModelAPIKey(modelConfigID, apiKey) {
+    return $Call.ByID(745697923, modelConfigID, apiKey);
+}
+
+/**
+ * SetModelEnabled enables or disables a configuration
+ * @param {string} id
+ * @param {boolean} enabled
+ * @returns {$CancellablePromise<void>}
+ */
+export function SetModelEnabled(id, enabled) {
+    return $Call.ByID(2940678717, id, enabled);
+}
+
+/**
+ * SwitchModel handles mid-conversation model switching with context preservation
+ * @param {string} sessionID
+ * @param {string} newModelConfigID
+ * @returns {$CancellablePromise<model$0.SwitchModelResult | null>}
+ */
+export function SwitchModel(sessionID, newModelConfigID) {
+    return $Call.ByID(505674074, sessionID, newModelConfigID).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType25($result);
+    }));
 }
 
 /**
@@ -422,7 +570,7 @@ export function SystemSetConfig(key, value) {
  */
 export function SystemStatus() {
     return $Call.ByID(3061303258).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType18($result);
+        return $$createType26($result);
     }));
 }
 
@@ -473,29 +621,61 @@ export function Text2SqlLoadMore(sessionID, connectionID, sql, offset) {
  */
 export function Text2SqlPollEvents(sessionID) {
     return $Call.ByID(325012176, sessionID).then(/** @type {($result: any) => any} */(($result) => {
-        $result[0] = $$createType19($result[0]);
+        $result[0] = $$createType27($result[0]);
         return $result;
     }));
 }
 
+/**
+ * UpdateModelConfiguration updates an existing configuration
+ * @param {string} id
+ * @param {string} name
+ * @param {string} baseUrl
+ * @param {string} modelIdentifier
+ * @param {number} contextWindow
+ * @returns {$CancellablePromise<$models.ModelConfigDTO | null>}
+ */
+export function UpdateModelConfiguration(id, name, baseUrl, modelIdentifier, contextWindow) {
+    return $Call.ByID(2719628953, id, name, baseUrl, modelIdentifier, contextWindow).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType1($result);
+    }));
+}
+
+/**
+ * ValidateModelAPIKey tests an API key against the configured endpoint
+ * @param {string} modelConfigID
+ * @returns {$CancellablePromise<void>}
+ */
+export function ValidateModelAPIKey(modelConfigID) {
+    return $Call.ByID(2109539627, modelConfigID);
+}
+
 // Private type creation functions
-const $$createType0 = model$0.FieldAliasDTO.createFrom;
-const $$createType1 = $Create.Array($$createType0);
-const $$createType2 = model$0.ConnectionProfileDTO.createFrom;
-const $$createType3 = $Create.Map($Create.Any, $Create.Any);
-const $$createType4 = $Create.Array($$createType2);
-const $$createType5 = model$0.ConnectionTestResult.createFrom;
-const $$createType6 = model$0.DashboardDTO.createFrom;
-const $$createType7 = model$0.DashboardSummaryDTO.createFrom;
-const $$createType8 = $Create.Array($$createType7);
-const $$createType9 = model$0.ExportResultDTO.createFrom;
-const $$createType10 = model$0.KnowledgeDocumentSummaryDTO.createFrom;
-const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = model$0.KnowledgeDocumentDTO.createFrom;
-const $$createType13 = model$0.BusinessMetricDTO.createFrom;
-const $$createType14 = $Create.Array($$createType13);
-const $$createType15 = model$0.QueryResultDTO.createFrom;
-const $$createType16 = model$0.QuerySessionSummaryDTO.createFrom;
-const $$createType17 = $Create.Array($$createType16);
-const $$createType18 = model$0.SystemStatusDTO.createFrom;
-const $$createType19 = $Create.Array($$createType3);
+const $$createType0 = $models.ModelConfigDTO.createFrom;
+const $$createType1 = $Create.Nullable($$createType0);
+const $$createType2 = model$0.FieldAliasDTO.createFrom;
+const $$createType3 = $Create.Array($$createType2);
+const $$createType4 = model$0.ConnectionProfileDTO.createFrom;
+const $$createType5 = $Create.Map($Create.Any, $Create.Any);
+const $$createType6 = $Create.Array($$createType4);
+const $$createType7 = model$0.ConnectionTestResult.createFrom;
+const $$createType8 = model$0.DashboardDTO.createFrom;
+const $$createType9 = model$0.DashboardSummaryDTO.createFrom;
+const $$createType10 = $Create.Array($$createType9);
+const $$createType11 = model$0.LocalModelInfo.createFrom;
+const $$createType12 = $Create.Nullable($$createType11);
+const $$createType13 = $Create.Array($$createType12);
+const $$createType14 = model$0.ExportResultDTO.createFrom;
+const $$createType15 = model$0.KnowledgeDocumentSummaryDTO.createFrom;
+const $$createType16 = $Create.Array($$createType15);
+const $$createType17 = model$0.KnowledgeDocumentDTO.createFrom;
+const $$createType18 = $Create.Array($$createType1);
+const $$createType19 = model$0.BusinessMetricDTO.createFrom;
+const $$createType20 = $Create.Array($$createType19);
+const $$createType21 = model$0.QueryResultDTO.createFrom;
+const $$createType22 = model$0.QuerySessionSummaryDTO.createFrom;
+const $$createType23 = $Create.Array($$createType22);
+const $$createType24 = model$0.SwitchModelResult.createFrom;
+const $$createType25 = $Create.Nullable($$createType24);
+const $$createType26 = model$0.SystemStatusDTO.createFrom;
+const $$createType27 = $Create.Array($$createType5);

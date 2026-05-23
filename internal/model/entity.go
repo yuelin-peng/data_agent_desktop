@@ -21,6 +21,7 @@ type ConnectionProfile struct {
 type QuerySession struct {
 	ID                string
 	ConnectionID      string
+	ModelConfigID     string // ID of the LLM model used for generation
 	NaturalLanguage   string
 	GeneratedSQL      string
 	Dialect           string
@@ -157,4 +158,31 @@ type ErrorRecord struct {
 	Detail    string
 	Timestamp time.Time
 	Severity  string // info, warning, error, fatal
+}
+
+// ModelConfiguration represents a user-defined or pre-configured LLM endpoint
+type ModelConfiguration struct {
+	ID              string
+	Name            string
+	Provider        string // "remote" | "local"
+	BaseURL         string
+	ModelIdentifier string
+	Classification  string // "free" | "paid" | "local"
+	ContextWindow   int
+	IsPreconfigured bool
+	IsEnabled       bool
+	RequiresAuth    bool
+	APIKeyKeyringID string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+// RegistryEntry represents a known free endpoint in the built-in registry
+type RegistryEntry struct {
+	BaseURL         string
+	ModelIdentifier string
+	Classification  string
+	ProviderName    string
+	Notes           string
+	LastVerified    time.Time
 }

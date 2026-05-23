@@ -1,6 +1,8 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react'
-import { Send, Loader2, Database, Sparkles, MessageSquare, AlertCircle, CheckCircle, Table, Code } from 'lucide-react'
+import { Send, Loader2, Database, Sparkles, MessageSquare, AlertCircle, CheckCircle, Table, Code, Settings } from 'lucide-react'
 import * as App from '../lib/bindings'
+import { ModelSelector } from '../components/chat/ModelSelector'
+import { ModelConfigModal } from '../components/chat/ModelConfigModal'
 
 interface ChatMessage {
   id: string
@@ -10,6 +12,7 @@ interface ChatMessage {
   result?: any
   error?: any
   createdAt: number
+  modelConfigId?: string // ID of the LLM model used for this message
   // Pipeline process info for history
   pipelineSteps?: PipelineStep[]
   discoveredTables?: string[]
@@ -34,6 +37,7 @@ export const ChatPage: React.FC = () => {
   const [generatedSQL, setGeneratedSQL] = useState('')
   const [isProcessing, setIsProcessing] = useState(false)
   const [currentError, setCurrentError] = useState<string | null>(null)
+  const [showModelConfig, setShowModelConfig] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const activeSessionRef = useRef<string>('')
   const pollIntervalRef = useRef<ReturnType<typeof setInterval>>()
@@ -323,6 +327,15 @@ export const ChatPage: React.FC = () => {
             <option key={conn.id} value={conn.id}>{conn.name}</option>
           ))}
         </select>
+        <div className="h-6 w-px bg-gray-200 mx-2" />
+        <ModelSelector />
+        <button
+          onClick={() => setShowModelConfig(true)}
+          className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+          title="Model Settings"
+        >
+          <Settings size={16} className="text-gray-500" />
+        </button>
         <div className="flex-1" />
         {isProcessing && (
           <div className="flex items-center gap-2 text-sm text-blue-600 bg-blue-50 px-3 py-1.5 rounded-full">
@@ -473,6 +486,11 @@ export const ChatPage: React.FC = () => {
           {connectionId ? 'Press Enter to send · Queries are audited for safety' : 'Select a database connection to start querying'}
         </p>
       </div>
+      
+      <ModelConfigModal 
+        isOpen={showModelConfig} 
+        onClose={() => setShowModelConfig(false)} 
+      />
     </div>
   )
 }

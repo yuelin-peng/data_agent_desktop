@@ -210,27 +210,30 @@ func (de *DiscoveryEngine) sampleTables(ctx context.Context, db *sql.DB, dialect
 			var err error
 			sample, err = sampler.SampleTable(sampleCtx, db, tableName, colNames, &batchCfg)
 			if err != nil {
-				table.HasSampling = true
-				cancel()
-				continue
+				fmt.Printf("[Sampling] Row sampling failed for %s: %v, falling back to enum-only\n", tableName, err)
+				// Don't skip the table — still attach enum values below.
 			}
 
 			// Step 3: Backfill missing enum values
-			if len(enumSets) > 0 {
+			if err == nil && len(enumSets) > 0 && sample != nil {
 				missing := findMissingEnumValues(sample, enumSets)
 				for _, m := range missing {
 					row, err := sampler.SampleRowByValue(sampleCtx, db, tableName, colNames, m.ColumnName, m.Value)
 					if err == nil && row != nil {
 						sample.Rows = append(sample.Rows, *row)
 						sample.RowCount++
+					} else if err != nil {
+						fmt.Printf("[Sampling] Backfill failed for %s.%s=%s: %v\n", tableName, m.ColumnName, m.Value, err)
 					}
 				}
 			}
 
 			// Step 4: Reduce to the minimal row set that still covers every enum value.
 			// No enums → keep the single row; with enums → greedy set-cover reduction.
-			sample.Rows = reduceSampleToEnumCoverage(sample.Rows, enumSets)
-			sample.RowCount = len(sample.Rows)
+			if sample != nil {
+				sample.Rows = reduceSampleToEnumCoverage(sample.Rows, enumSets)
+				sample.RowCount = len(sample.Rows)
+			}
 		}
 
 		if len(enumSets) > 0 {

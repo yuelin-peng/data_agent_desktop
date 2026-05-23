@@ -129,16 +129,16 @@ func (s *TableSampler) SampleTable(ctx context.Context, db *sql.DB, tableName st
 	}
 	defer rows.Close()
 
-	// Get column names from result if not provided
-	cols := columns
-	if len(cols) == 0 {
-		colTypes, err := rows.ColumnTypes()
-		if err != nil {
-			return nil, err
-		}
-		for _, ct := range colTypes {
-			cols = append(cols, ct.Name())
-		}
+	// Get actual column names from the query result.
+	// This is more reliable than using the topology columns, which can drift
+	// from the real table schema (e.g. columns added/dropped after topology build).
+	colTypes, err := rows.ColumnTypes()
+	if err != nil {
+		return nil, err
+	}
+	var cols []string
+	for _, ct := range colTypes {
+		cols = append(cols, ct.Name())
 	}
 
 	var sampleRows []topology.SampleRow
@@ -149,6 +149,7 @@ func (s *TableSampler) SampleTable(ctx context.Context, db *sql.DB, tableName st
 			scanPtrs[i] = &scanArgs[i]
 		}
 		if err := rows.Scan(scanPtrs...); err != nil {
+			fmt.Printf("[Sampler] Scan error for %s, skipping row: %v\n", tableName, err)
 			continue // skip problematic rows
 		}
 
@@ -198,8 +199,18 @@ func (s *TableSampler) SampleRowByValue(ctx context.Context, db *sql.DB, tableNa
 		return nil, nil // no matching row
 	}
 
-	scanArgs := make([]interface{}, len(columns))
-	scanPtrs := make([]interface{}, len(columns))
+	// Discover actual columns from the query result (same reliability fix as SampleTable)
+	colTypes, err := rows.ColumnTypes()
+	if err != nil {
+		return nil, err
+	}
+	var cols []string
+	for _, ct := range colTypes {
+		cols = append(cols, ct.Name())
+	}
+
+	scanArgs := make([]interface{}, len(cols))
+	scanPtrs := make([]interface{}, len(cols))
 	for i := range scanArgs {
 		scanPtrs[i] = &scanArgs[i]
 	}
@@ -208,12 +219,12 @@ func (s *TableSampler) SampleRowByValue(ctx context.Context, db *sql.DB, tableNa
 	}
 
 	values := make(map[string]string)
-	for i, col := range columns {
+	for i, col := range cols {
 		values[col] = formatSampleValue(scanArgs[i])
 	}
 
 	if s.pii != nil {
-		values = s.pii.FilterRow(values, columns)
+		values = s.pii.FilterRow(values, cols)
 	}
 
 	return &topology.SampleRow{Values: values}, nil

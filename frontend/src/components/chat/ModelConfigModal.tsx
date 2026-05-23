@@ -209,6 +209,21 @@ export const ModelConfigModal: React.FC<ModelConfigModalProps> = ({ isOpen, onCl
                   className="w-full px-3 py-2 border rounded-lg text-sm"
                 />
               )}
+              <textarea
+                value={Object.keys(newConfig.customHeaders).length > 0 ? JSON.stringify(newConfig.customHeaders, null, 2) : ''}
+                onChange={e => {
+                  try {
+                    const headers = e.target.value ? JSON.parse(e.target.value) : {}
+                    setNewConfig({ ...newConfig, customHeaders: headers })
+                  } catch {
+                    // Allow invalid JSON while typing
+                    setNewConfig({ ...newConfig, customHeaders: {} })
+                  }
+                }}
+                placeholder='Custom HTTP Headers (JSON)&#10;e.g. {\"User-Agent\": \"opencode/1.0\"}'
+                className="w-full px-3 py-2 border rounded-lg text-sm font-mono"
+                rows={3}
+              />
               <div className="flex gap-2">
                 <button
                   onClick={handleAdd}

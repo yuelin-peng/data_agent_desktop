@@ -157,6 +157,7 @@ func (a *App) initializePreconfiguredModels(registryLoader *llm.RegistryLoader) 
 			IsPreconfigured: true,
 			IsEnabled:       true,
 			RequiresAuth:    false,
+			CustomHeaders:   entry.Headers,
 			CreatedAt:       time.Now(),
 			UpdatedAt:       time.Now(),
 		}

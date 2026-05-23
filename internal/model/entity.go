@@ -180,10 +180,11 @@ type ModelConfiguration struct {
 
 // RegistryEntry represents a known free endpoint in the built-in registry
 type RegistryEntry struct {
-	BaseURL         string
-	ModelIdentifier string
-	Classification  string
-	ProviderName    string
-	Notes           string
-	LastVerified    time.Time
+	BaseURL         string    `json:"base_url"`
+	ModelIdentifier string    `json:"model_name"`
+	Classification  string    `json:"classification"`
+	ProviderName    string    `json:"provider_name"`
+	Notes           string    `json:"notes"`
+	Headers         string    `json:"headers,omitempty"` // JSON-encoded map of default HTTP headers
+	LastVerified    time.Time `json:"last_verified"`
 }

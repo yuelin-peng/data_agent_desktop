@@ -21,6 +21,14 @@
       "classification": "free",
       "provider_name": "DeepSeek",
       "notes": "Free tier available"
+    },
+    {
+      "base_url": "https://api.kimi.com/v1",
+      "model_name": "kimi-k2.6",
+      "classification": "free",
+      "provider_name": "Kimi",
+      "notes": "Free tier available",
+      "headers": "{\"User-Agent\":\"opencode/1.0\"}"
     }
   ]
 }

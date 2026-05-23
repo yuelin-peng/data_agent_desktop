@@ -45,7 +45,7 @@ func TestClient_SendChat(t *testing.T) {
 		{Role: "user", Content: "Hello"},
 	}
 
-	resp, err := client.SendChat(server.URL, "test-model", "test-key", messages, 0.7, 2048)
+	resp, err := client.SendChat(server.URL, "test-model", "test-key", messages, 0.7, 2048, nil)
 	if err != nil {
 		t.Fatalf("Expected successful chat, got: %v", err)
 	}
@@ -72,13 +72,13 @@ func TestClient_TestEndpoint(t *testing.T) {
 
 	client := NewClient()
 
-	err := client.TestEndpoint(server.URL)
+	err := client.TestEndpoint(server.URL, nil)
 	if err != nil {
 		t.Fatalf("Expected successful endpoint test, got: %v", err)
 	}
 
 	// Test unreachable endpoint
-	err = client.TestEndpoint("http://localhost:99999")
+	err = client.TestEndpoint("http://localhost:99999", nil)
 	if err == nil {
 		t.Fatal("Expected error for unreachable endpoint")
 	}
@@ -99,13 +99,13 @@ func TestClient_TestEndpointWithAuth(t *testing.T) {
 	client := NewClient()
 
 	// Test valid key
-	err := client.TestEndpointWithAuth(server.URL, "valid-key")
+	err := client.TestEndpointWithAuth(server.URL, "valid-key", nil)
 	if err != nil {
 		t.Fatalf("Expected successful auth test, got: %v", err)
 	}
 
 	// Test invalid key
-	err = client.TestEndpointWithAuth(server.URL, "invalid-key")
+	err = client.TestEndpointWithAuth(server.URL, "invalid-key", nil)
 	if err == nil {
 		t.Fatal("Expected error for invalid key")
 	}

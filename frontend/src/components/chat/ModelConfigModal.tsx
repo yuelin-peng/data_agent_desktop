@@ -16,6 +16,7 @@ export const ModelConfigModal: React.FC<ModelConfigModalProps> = ({ isOpen, onCl
     baseUrl: '',
     modelIdentifier: '',
     classification: 'free' as 'free' | 'paid',
+    customHeaders: {} as Record<string, string>,
   })
   const [apiKey, setApiKey] = useState('')
   const [selectedModelId, setSelectedModelId] = useState('')
@@ -33,7 +34,8 @@ export const ModelConfigModal: React.FC<ModelConfigModalProps> = ({ isOpen, onCl
         newConfig.baseUrl,
         newConfig.modelIdentifier,
         newConfig.classification,
-        4096
+        4096,
+        newConfig.customHeaders ? JSON.stringify(newConfig.customHeaders) : '{}'
       )
 
       if (newConfig.classification === 'paid' && apiKey) {
@@ -42,7 +44,7 @@ export const ModelConfigModal: React.FC<ModelConfigModalProps> = ({ isOpen, onCl
 
       setSuccess('Model added successfully')
       setIsAdding(false)
-      setNewConfig({ name: '', baseUrl: '', modelIdentifier: '', classification: 'free' })
+      setNewConfig({ name: '', baseUrl: '', modelIdentifier: '', classification: 'free', customHeaders: {} })
       setApiKey('')
       loadConfigurations()
     } catch (err: any) {

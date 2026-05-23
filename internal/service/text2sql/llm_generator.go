@@ -190,6 +190,7 @@ func (lg *LLMGenerator) generateWithUniversalClient(ctx context.Context, promptT
 		messages,
 		lg.cfg.LLM.Temperature,
 		lg.cfg.LLM.MaxTokens,
+		lg.cfg.LLM.CustomHeaders,
 	)
 	if err != nil {
 		return "", err

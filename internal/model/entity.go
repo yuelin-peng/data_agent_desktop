@@ -173,6 +173,7 @@ type ModelConfiguration struct {
 	IsEnabled       bool
 	RequiresAuth    bool
 	APIKeyKeyringID string
+	CustomHeaders   string // JSON-encoded map of custom HTTP headers
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 }

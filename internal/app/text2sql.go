@@ -98,6 +98,9 @@ func (a *App) Text2SqlExecute(sessionID, connectionID, query string) error {
 		cfg.LLM.Provider = activeModel.Provider
 		cfg.LLM.Endpoint = activeModel.BaseURL
 		cfg.LLM.Model = activeModel.ModelIdentifier
+		if len(activeModel.CustomHeaders) > 0 {
+			cfg.LLM.CustomHeaders = activeModel.CustomHeaders
+		}
 		// Retrieve API key from keyring if the model requires auth
 		if activeModel.RequiresAuth {
 			config, _ := a.modelRepo.Get(activeModel.ID)

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 
 	"github.com/dataagent/desktop/internal/model"
@@ -12,16 +13,17 @@ import (
 // ModelConfigDTO represents a model configuration for frontend consumption
 // Sensitive fields (API keys) are NEVER included
 type ModelConfigDTO struct {
-	ID              string `json:"id"`
-	Name            string `json:"name"`
-	Provider        string `json:"provider"` // "remote" | "local"
-	BaseURL         string `json:"baseUrl,omitempty"`
-	ModelIdentifier string `json:"modelIdentifier"`
-	Classification  string `json:"classification"` // "free" | "paid" | "local"
-	ContextWindow   int    `json:"contextWindow"`
-	IsPreconfigured bool   `json:"isPreconfigured"`
-	IsEnabled       bool   `json:"isEnabled"`
-	RequiresAuth    bool   `json:"requiresAuth"`
+	ID              string            `json:"id"`
+	Name            string            `json:"name"`
+	Provider        string            `json:"provider"` // "remote" | "local"
+	BaseURL         string            `json:"baseUrl,omitempty"`
+	ModelIdentifier string            `json:"modelIdentifier"`
+	Classification  string            `json:"classification"` // "free" | "paid" | "local"
+	ContextWindow   int               `json:"contextWindow"`
+	IsPreconfigured bool              `json:"isPreconfigured"`
+	IsEnabled       bool              `json:"isEnabled"`
+	RequiresAuth    bool              `json:"requiresAuth"`
+	CustomHeaders   map[string]string `json:"customHeaders,omitempty"`
 }
 
 // AppModelBindings provides Wails bindings for model management
@@ -54,7 +56,7 @@ func NewAppModelBindings(
 
 // toDTO converts a ModelConfiguration to a DTO (without sensitive fields)
 func toDTO(config *model.ModelConfiguration) *ModelConfigDTO {
-	return &ModelConfigDTO{
+	dto := &ModelConfigDTO{
 		ID:              config.ID,
 		Name:            config.Name,
 		Provider:        config.Provider,
@@ -66,6 +68,13 @@ func toDTO(config *model.ModelConfiguration) *ModelConfigDTO {
 		IsEnabled:       config.IsEnabled,
 		RequiresAuth:    config.RequiresAuth,
 	}
+	if config.CustomHeaders != "" {
+		var headers map[string]string
+		if err := json.Unmarshal([]byte(config.CustomHeaders), &headers); err == nil {
+			dto.CustomHeaders = headers
+		}
+	}
+	return dto
 }
 
 // ListModelConfigurations returns all model configurations
@@ -119,7 +128,7 @@ func (b *AppModelBindings) SetActiveModel(modelConfigID string) error {
 }
 
 // AddModelConfiguration creates a new model configuration
-func (b *AppModelBindings) AddModelConfiguration(name, provider, baseUrl, modelIdentifier, classification string, contextWindow int) (*ModelConfigDTO, error) {
+func (b *AppModelBindings) AddModelConfiguration(name, provider, baseUrl, modelIdentifier, classification string, contextWindow int, customHeadersJSON string) (*ModelConfigDTO, error) {
 	config := &model.ModelConfiguration{
 		Name:            name,
 		Provider:        provider,
@@ -130,6 +139,7 @@ func (b *AppModelBindings) AddModelConfiguration(name, provider, baseUrl, modelI
 		IsPreconfigured: false,
 		IsEnabled:       true,
 		RequiresAuth:    classification == "paid",
+		CustomHeaders:   customHeadersJSON,
 	}
 
 	if err := b.modelRepo.Save(config); err != nil {
@@ -140,7 +150,7 @@ func (b *AppModelBindings) AddModelConfiguration(name, provider, baseUrl, modelI
 }
 
 // UpdateModelConfiguration updates an existing configuration
-func (b *AppModelBindings) UpdateModelConfiguration(id, name, baseUrl, modelIdentifier string, contextWindow int) (*ModelConfigDTO, error) {
+func (b *AppModelBindings) UpdateModelConfiguration(id, name, baseUrl, modelIdentifier string, contextWindow int, customHeadersJSON string) (*ModelConfigDTO, error) {
 	config, err := b.modelRepo.Get(id)
 	if err != nil {
 		return nil, err
@@ -150,6 +160,7 @@ func (b *AppModelBindings) UpdateModelConfiguration(id, name, baseUrl, modelIden
 	config.BaseURL = baseUrl
 	config.ModelIdentifier = modelIdentifier
 	config.ContextWindow = contextWindow
+	config.CustomHeaders = customHeadersJSON
 
 	if err := b.modelRepo.Save(config); err != nil {
 		return nil, err
@@ -209,7 +220,12 @@ func (b *AppModelBindings) ValidateModelAPIKey(modelConfigID string) error {
 		return fmt.Errorf("failed to retrieve API key: %w", err)
 	}
 
-	return b.llmClient.TestEndpointWithAuth(config.BaseURL, apiKey)
+	var headers map[string]string
+	if config.CustomHeaders != "" {
+		_ = json.Unmarshal([]byte(config.CustomHeaders), &headers)
+	}
+
+	return b.llmClient.TestEndpointWithAuth(config.BaseURL, apiKey, headers)
 }
 
 // RemoveModelAPIKey deletes the stored API key for a configuration

@@ -88,6 +88,13 @@ export class ModelConfigDTO {
              */
             this["requiresAuth"] = false;
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {{ [_ in string]?: string } | undefined}
+             */
+            this["customHeaders"] = undefined;
+        }
 
         Object.assign(this, $$source);
     }
@@ -98,7 +105,14 @@ export class ModelConfigDTO {
      * @returns {ModelConfigDTO}
      */
     static createFrom($$source = {}) {
+        const $$createField10_0 = $$createType0;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("customHeaders" in $$parsedSource) {
+            $$parsedSource["customHeaders"] = $$createField10_0($$parsedSource["customHeaders"]);
+        }
         return new ModelConfigDTO(/** @type {Partial<ModelConfigDTO>} */($$parsedSource));
     }
 }
+
+// Private type creation functions
+const $$createType0 = $Create.Map($Create.Any, $Create.Any);

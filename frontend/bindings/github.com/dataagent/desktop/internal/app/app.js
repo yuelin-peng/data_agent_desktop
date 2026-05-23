@@ -29,10 +29,11 @@ import * as $models from "./models.js";
  * @param {string} modelIdentifier
  * @param {string} classification
  * @param {number} contextWindow
+ * @param {string} customHeadersJSON
  * @returns {$CancellablePromise<$models.ModelConfigDTO | null>}
  */
-export function AddModelConfiguration(name, provider, baseUrl, modelIdentifier, classification, contextWindow) {
-    return $Call.ByID(1242039537, name, provider, baseUrl, modelIdentifier, classification, contextWindow).then(/** @type {($result: any) => any} */(($result) => {
+export function AddModelConfiguration(name, provider, baseUrl, modelIdentifier, classification, contextWindow, customHeadersJSON) {
+    return $Call.ByID(1242039537, name, provider, baseUrl, modelIdentifier, classification, contextWindow, customHeadersJSON).then(/** @type {($result: any) => any} */(($result) => {
         return $$createType1($result);
     }));
 }
@@ -633,10 +634,11 @@ export function Text2SqlPollEvents(sessionID) {
  * @param {string} baseUrl
  * @param {string} modelIdentifier
  * @param {number} contextWindow
+ * @param {string} customHeadersJSON
  * @returns {$CancellablePromise<$models.ModelConfigDTO | null>}
  */
-export function UpdateModelConfiguration(id, name, baseUrl, modelIdentifier, contextWindow) {
-    return $Call.ByID(2719628953, id, name, baseUrl, modelIdentifier, contextWindow).then(/** @type {($result: any) => any} */(($result) => {
+export function UpdateModelConfiguration(id, name, baseUrl, modelIdentifier, contextWindow, customHeadersJSON) {
+    return $Call.ByID(2719628953, id, name, baseUrl, modelIdentifier, contextWindow, customHeadersJSON).then(/** @type {($result: any) => any} */(($result) => {
         return $$createType1($result);
     }));
 }

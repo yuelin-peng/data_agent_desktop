@@ -192,13 +192,13 @@ func (a *App) SetActiveModel(modelConfigID string) error {
 }
 
 // AddModelConfiguration creates a new model configuration
-func (a *App) AddModelConfiguration(name, provider, baseUrl, modelIdentifier, classification string, contextWindow int) (*ModelConfigDTO, error) {
-	return a.modelBindings.AddModelConfiguration(name, provider, baseUrl, modelIdentifier, classification, contextWindow)
+func (a *App) AddModelConfiguration(name, provider, baseUrl, modelIdentifier, classification string, contextWindow int, customHeadersJSON string) (*ModelConfigDTO, error) {
+	return a.modelBindings.AddModelConfiguration(name, provider, baseUrl, modelIdentifier, classification, contextWindow, customHeadersJSON)
 }
 
 // UpdateModelConfiguration updates an existing configuration
-func (a *App) UpdateModelConfiguration(id, name, baseUrl, modelIdentifier string, contextWindow int) (*ModelConfigDTO, error) {
-	return a.modelBindings.UpdateModelConfiguration(id, name, baseUrl, modelIdentifier, contextWindow)
+func (a *App) UpdateModelConfiguration(id, name, baseUrl, modelIdentifier string, contextWindow int, customHeadersJSON string) (*ModelConfigDTO, error) {
+	return a.modelBindings.UpdateModelConfiguration(id, name, baseUrl, modelIdentifier, contextWindow, customHeadersJSON)
 }
 
 // DeleteModelConfiguration removes a configuration and its API key

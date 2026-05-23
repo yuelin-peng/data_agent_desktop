@@ -13,12 +13,13 @@ type Config struct {
 
 // LLMConfig configures the LLM provider
 type LLMConfig struct {
-	Provider    string  `yaml:"provider"`
-	Endpoint    string  `yaml:"endpoint"`
-	Model       string  `yaml:"model"`
-	APIKey      string  `yaml:"api_key"`
-	Temperature float64 `yaml:"temperature"`
-	MaxTokens   int     `yaml:"max_tokens"`
+	Provider      string            `yaml:"provider"`
+	Endpoint      string            `yaml:"endpoint"`
+	Model         string            `yaml:"model"`
+	APIKey        string            `yaml:"api_key"`
+	CustomHeaders map[string]string `yaml:"custom_headers"`
+	Temperature   float64           `yaml:"temperature"`
+	MaxTokens     int               `yaml:"max_tokens"`
 }
 
 // DiscoveryConfig configures table discovery

@@ -49,7 +49,7 @@ func NewClient() *Client {
 }
 
 // SendChat sends a chat completion request to the specified endpoint
-func (c *Client) SendChat(baseURL, modelIdentifier, apiKey string, messages []ChatMessage, temperature float64, maxTokens int) (*ChatResponse, error) {
+func (c *Client) SendChat(baseURL, modelIdentifier, apiKey string, messages []ChatMessage, temperature float64, maxTokens int, headers map[string]string) (*ChatResponse, error) {
 	reqBody := ChatRequest{
 		Model:       modelIdentifier,
 		Messages:    messages,
@@ -71,6 +71,9 @@ func (c *Client) SendChat(baseURL, modelIdentifier, apiKey string, messages []Ch
 	req.Header.Set("Content-Type", "application/json")
 	if apiKey != "" {
 		req.Header.Set("Authorization", "Bearer "+apiKey)
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
 	}
 
 	resp, err := c.httpClient.Do(req)
@@ -101,12 +104,15 @@ func (c *Client) SendChat(baseURL, modelIdentifier, apiKey string, messages []Ch
 }
 
 // TestEndpoint validates that a base URL supports the OpenAI-compatible API format
-func (c *Client) TestEndpoint(baseURL string) error {
+func (c *Client) TestEndpoint(baseURL string, headers map[string]string) error {
 	// Try a simple GET to the base URL or models endpoint
 	url := baseURL + "/models"
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
 		return fmt.Errorf("invalid base URL: %w", err)
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
 	}
 
 	resp, err := c.httpClient.Do(req)
@@ -123,7 +129,7 @@ func (c *Client) TestEndpoint(baseURL string) error {
 }
 
 // TestEndpointWithAuth validates a base URL with an API key
-func (c *Client) TestEndpointWithAuth(baseURL, apiKey string) error {
+func (c *Client) TestEndpointWithAuth(baseURL, apiKey string, headers map[string]string) error {
 	url := baseURL + "/models"
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
@@ -131,6 +137,9 @@ func (c *Client) TestEndpointWithAuth(baseURL, apiKey string) error {
 	}
 
 	req.Header.Set("Authorization", "Bearer "+apiKey)
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {

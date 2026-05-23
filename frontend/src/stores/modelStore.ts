@@ -91,7 +91,8 @@ export const useModelStore = create<ModelStore>((set, get) => ({
         config.baseUrl,
         config.modelIdentifier,
         config.classification,
-        config.contextWindow || 4096
+        config.contextWindow || 4096,
+        config.customHeaders ? JSON.stringify(config.customHeaders) : '{}'
       )
       await get().loadConfigurations()
     } catch (err: any) {

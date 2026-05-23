@@ -315,7 +315,7 @@ export const ChatPage: React.FC = () => {
   return (
     <div className="flex h-full flex-col bg-gray-50">
       {/* Top Bar */}
-      <div className="flex items-center gap-3 border-b border-gray-200 bg-white px-6 py-3">
+      <div className="sticky top-0 z-10 flex items-center gap-3 border-b border-gray-200 bg-white px-6 py-3 shadow-sm">
         <Database size={18} className="text-blue-500" />
         <select
           value={connectionId}

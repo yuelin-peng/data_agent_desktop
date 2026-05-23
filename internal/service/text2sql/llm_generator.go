@@ -92,6 +92,9 @@ func (lg *LLMGenerator) generateFromPrompt(ctx context.Context, promptText strin
 		maxRetries = 3
 	}
 
+	fmt.Printf("[LLM] Prompt length: %d chars\n", len(promptText))
+	fmt.Printf("[LLM] Prompt:\n%s\n", promptText)
+
 	var lastErr error
 	for attempt := 0; attempt <= maxRetries; attempt++ {
 		genCtx, cancel := context.WithTimeout(ctx, 60*time.Second)

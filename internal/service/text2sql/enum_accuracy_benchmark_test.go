@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/dataagent/desktop/internal/service/text2sql/internal/prompt"
+	"github.com/dataagent/desktop/internal/service/text2sql/internal/topology"
 	_ "modernc.org/sqlite"
 )
 
@@ -131,7 +132,7 @@ func BenchmarkEnumAccuracy(b *testing.B) {
 	}
 
 	// Also verify the sampler can detect enums correctly
-	enumSets, err := sampler.DetectEnumColumns(ctx, db, "articles", []string{"status"}, cfg)
+	enumSets, err := sampler.DetectEnumColumns(ctx, db, "articles", []topology.ColumnNode{{Name: "status"}}, cfg)
 	if err != nil {
 		b.Fatalf("DetectEnumColumns failed: %v", err)
 	}
@@ -162,11 +163,11 @@ func TestEnumAccuracyValidation(t *testing.T) {
 	ctx := context.Background()
 
 	// Test enum detection across multiple tables
-	articlesEnums, err := sampler.DetectEnumColumns(ctx, db, "articles", []string{"status", "title"}, cfg)
+	articlesEnums, err := sampler.DetectEnumColumns(ctx, db, "articles", []topology.ColumnNode{{Name: "status"}, {Name: "title"}}, cfg)
 	if err != nil {
 		t.Fatalf("DetectEnumColumns failed for articles: %v", err)
 	}
-	usersEnums, err := sampler.DetectEnumColumns(ctx, db, "users", []string{"status", "role"}, cfg)
+	usersEnums, err := sampler.DetectEnumColumns(ctx, db, "users", []topology.ColumnNode{{Name: "status"}, {Name: "role"}}, cfg)
 	if err != nil {
 		t.Fatalf("DetectEnumColumns failed for users: %v", err)
 	}

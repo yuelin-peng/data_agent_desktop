@@ -40,7 +40,7 @@ func TestSamplerIntegration_SQLite(t *testing.T) {
 	ctx := context.Background()
 
 	// Test enum detection
-	enumSets, err := sampler.DetectEnumColumns(ctx, db, "articles", []string{"status", "title"}, cfg)
+	enumSets, err := sampler.DetectEnumColumns(ctx, db, "articles", []topology.ColumnNode{{Name: "status"}, {Name: "title"}}, cfg)
 	if err != nil {
 		t.Fatalf("DetectEnumColumns failed: %v", err)
 	}

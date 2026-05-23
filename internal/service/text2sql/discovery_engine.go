@@ -187,7 +187,7 @@ func (de *DiscoveryEngine) sampleTables(ctx context.Context, db *sql.DB, dialect
 		}
 
 		// Detect enum columns
-		enumSets, err := sampler.DetectEnumColumns(sampleCtx, db, tableName, colNames, &de.cfg.Sampling)
+		enumSets, err := sampler.DetectEnumColumns(sampleCtx, db, tableName, table.Columns, &de.cfg.Sampling)
 		if err == nil && len(enumSets) > 0 {
 			sample.EnumColumns = enumSets
 		}

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/dataagent/desktop/internal/service/text2sql/internal/topology"
@@ -29,7 +30,7 @@ type Sampler interface {
 	SampleTable(ctx context.Context, db *sql.DB, tableName string, columns []string, cfg *SamplingConfig) (*topology.TableSample, error)
 
 	// DetectEnumColumns identifies enumeration-like columns and collects their distinct values
-	DetectEnumColumns(ctx context.Context, db *sql.DB, tableName string, columnNames []string, cfg *SamplingConfig) ([]topology.EnumValueSet, error)
+	DetectEnumColumns(ctx context.Context, db *sql.DB, tableName string, columns []topology.ColumnNode, cfg *SamplingConfig) ([]topology.EnumValueSet, error)
 
 	// CheckPrivilege verifies the connection has SELECT privileges on the target table
 	CheckPrivilege(ctx context.Context, db *sql.DB, tableName string) error
@@ -173,8 +174,58 @@ func (s *TableSampler) SampleTable(ctx context.Context, db *sql.DB, tableName st
 	return sample, rows.Err()
 }
 
+// isEnumCandidate checks if a column is likely an enum based on name, data type, or comment
+func isEnumCandidate(col topology.ColumnNode) bool {
+	lowerName := strings.ToLower(col.Name)
+	lowerType := strings.ToLower(col.DataType)
+	lowerComment := strings.ToLower(col.Comment)
+
+	// 1. Native ENUM type (MySQL, PostgreSQL)
+	if strings.Contains(lowerType, "enum") {
+		return true
+	}
+
+	// 2. Small integer types — often used as numeric enum codes (0, 1, 2)
+	if strings.Contains(lowerType, "tinyint") || strings.Contains(lowerType, "smallint") || strings.Contains(lowerType, "int1") || strings.Contains(lowerType, "int2") {
+		return true
+	}
+
+	// 3. Short string types — often used for status codes (PENDING, SUCCESS)
+	// Check for char/varchar with small length (e.g., varchar(10), char(1))
+	if strings.Contains(lowerType, "char") || strings.Contains(lowerType, "varchar") {
+		// Extract length if present: e.g., varchar(20) → 20
+		var length int
+		fmt.Sscanf(lowerType, "varchar(%d)", &length)
+		if length == 0 {
+			fmt.Sscanf(lowerType, "char(%d)", &length)
+		}
+		if length > 0 && length <= 50 {
+			return true
+		}
+		// Also match bare "char" without length (SQLite, etc.)
+		if length == 0 && (lowerType == "char" || lowerType == "nvarchar") {
+			return true
+		}
+	}
+
+	// 4. Naming patterns
+	patterns := []string{"status", "type", "state", "role", "category", "level", "priority", "stage", "mode", "flag"}
+	for _, p := range patterns {
+		if strings.Contains(lowerName, p) {
+			return true
+		}
+	}
+
+	// 5. Column comment contains value mappings (e.g., "0: Pending, 1: Active")
+	if strings.Contains(lowerComment, ":") && (strings.Contains(lowerComment, "pending") || strings.Contains(lowerComment, "active") || strings.Contains(lowerComment, "status") || strings.Contains(lowerComment, "0") || strings.Contains(lowerComment, "1")) {
+		return true
+	}
+
+	return false
+}
+
 // DetectEnumColumns identifies columns with low cardinality and collects distinct values (T009/T010 foundation)
-func (s *TableSampler) DetectEnumColumns(ctx context.Context, db *sql.DB, tableName string, columnNames []string, cfg *SamplingConfig) ([]topology.EnumValueSet, error) {
+func (s *TableSampler) DetectEnumColumns(ctx context.Context, db *sql.DB, tableName string, columns []topology.ColumnNode, cfg *SamplingConfig) ([]topology.EnumValueSet, error) {
 	if !cfg.Enabled {
 		return nil, ErrSamplingDisabled
 	}
@@ -188,14 +239,19 @@ func (s *TableSampler) DetectEnumColumns(ctx context.Context, db *sql.DB, tableN
 	queries := topology.SamplingQueriesForDialect(s.dialect)
 	var enumSets []topology.EnumValueSet
 
-	for _, colName := range columnNames {
+	for _, col := range columns {
+		// Only check columns that are enum candidates
+		if !isEnumCandidate(col) {
+			continue
+		}
+
 		// Skip PII columns in strict mode
-		if s.pii != nil && !s.pii.ShouldSampleColumn(colName) {
+		if s.pii != nil && !s.pii.ShouldSampleColumn(col.Name) {
 			continue
 		}
 
 		// Check if column is enum-like by counting distinct values
-		countQuery := queries.BuildEnumCount(tableName, colName)
+		countQuery := queries.BuildEnumCount(tableName, col.Name)
 		var distinctCount int
 		err := db.QueryRowContext(ctx, countQuery).Scan(&distinctCount)
 		if err != nil {
@@ -204,7 +260,7 @@ func (s *TableSampler) DetectEnumColumns(ctx context.Context, db *sql.DB, tableN
 
 		if distinctCount > 0 && distinctCount <= cfg.MaxEnumValues {
 			// Collect distinct values
-			valuesQuery := queries.BuildEnumValues(tableName, colName, cfg.MaxEnumValues)
+			valuesQuery := queries.BuildEnumValues(tableName, col.Name, cfg.MaxEnumValues)
 			rows, err := db.QueryContext(ctx, valuesQuery)
 			if err != nil {
 				continue
@@ -223,7 +279,7 @@ func (s *TableSampler) DetectEnumColumns(ctx context.Context, db *sql.DB, tableN
 			rows.Close()
 
 			enumSets = append(enumSets, topology.EnumValueSet{
-				ColumnName: colName,
+				ColumnName: col.Name,
 				Values:     values,
 				Count:      distinctCount,
 			})

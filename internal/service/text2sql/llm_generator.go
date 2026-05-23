@@ -11,15 +11,24 @@ import (
 	"github.com/tmc/langchaingo/llms/ollama"
 )
 
+// RetryCallback is called on each retry attempt
+type RetryCallback func(attempt int, maxRetries int, backoff time.Duration)
+
 // LLMGenerator generates SQL using a local LLM via langchaingo
 type LLMGenerator struct {
-	cfg *Config
-	llm llms.Model
+	cfg     *Config
+	llm     llms.Model
+	onRetry RetryCallback
 }
 
 // NewLLMGenerator creates a new LLM generator with Ollama adapter
 func NewLLMGenerator(cfg *Config) *LLMGenerator {
 	return &LLMGenerator{cfg: cfg}
+}
+
+// SetRetryCallback sets the callback invoked on each retry attempt
+func (lg *LLMGenerator) SetRetryCallback(cb RetryCallback) {
+	lg.onRetry = cb
 }
 
 // initLLM lazily initializes the Ollama connection
@@ -47,28 +56,11 @@ func (lg *LLMGenerator) Generate(ctx context.Context, dialect string, query stri
 	}
 
 	promptText := prompt.Build(dialect, query, schemas, dbInfo)
-
-	// Add timeout to prevent hanging
-	genCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-
-	completion, err := llms.GenerateFromSinglePrompt(genCtx, lg.llm, promptText,
-		llms.WithTemperature(lg.cfg.LLM.Temperature),
-		llms.WithMaxTokens(lg.cfg.LLM.MaxTokens),
-	)
+	sql, err := lg.generateFromPrompt(ctx, promptText)
 	if err != nil {
-		if genCtx.Err() == context.DeadlineExceeded {
-			return "", fmt.Errorf("LLM generation timed out after 30s (Ollama may be slow or unavailable)")
-		}
-		return "", fmt.Errorf("LLM generation failed: %w", err)
+		return "", err
 	}
 
-	fmt.Printf("[LLM] Raw response length: %d\n", len(completion))
-	if len(strings.TrimSpace(completion)) == 0 {
-		return "", fmt.Errorf("LLM returned empty response. Please check: (1) Ollama is running, (2) model '%s' is pulled (run: ollama pull %s), (3) model has enough context window for the schema", lg.cfg.LLM.Model, lg.cfg.LLM.Model)
-	}
-
-	sql := extractSQL(completion)
 	fmt.Printf("[LLM] Extracted SQL: %s\n", sql)
 	return sql, nil
 }
@@ -93,26 +85,57 @@ func (lg *LLMGenerator) GenerateFromPrompt(ctx context.Context, promptText strin
 }
 
 // generateFromPrompt is the internal implementation for all generation methods
+// It includes retry logic with exponential backoff for timeout errors.
 func (lg *LLMGenerator) generateFromPrompt(ctx context.Context, promptText string) (string, error) {
-	genCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
+	maxRetries := lg.cfg.Execution.MaxRetries
+	if maxRetries <= 0 {
+		maxRetries = 3
+	}
 
-	completion, err := llms.GenerateFromSinglePrompt(genCtx, lg.llm, promptText,
-		llms.WithTemperature(lg.cfg.LLM.Temperature),
-		llms.WithMaxTokens(lg.cfg.LLM.MaxTokens),
-	)
-	if err != nil {
-		if genCtx.Err() == context.DeadlineExceeded {
-			return "", fmt.Errorf("LLM generation timed out after 30s (Ollama may be slow or unavailable)")
+	var lastErr error
+	for attempt := 0; attempt <= maxRetries; attempt++ {
+		genCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+
+		completion, err := llms.GenerateFromSinglePrompt(genCtx, lg.llm, promptText,
+			llms.WithTemperature(lg.cfg.LLM.Temperature),
+			llms.WithMaxTokens(lg.cfg.LLM.MaxTokens),
+		)
+		cancel()
+
+		if err == nil {
+			if len(strings.TrimSpace(completion)) == 0 {
+				return "", fmt.Errorf("LLM returned empty response. Please check: (1) Ollama is running, (2) model '%s' is pulled (run: ollama pull %s), (3) model has enough context window for the schema", lg.cfg.LLM.Model, lg.cfg.LLM.Model)
+			}
+			if attempt > 0 {
+				fmt.Printf("[LLM] Generation succeeded after %d retry(s)\n", attempt)
+			}
+			return extractSQL(completion), nil
 		}
-		return "", fmt.Errorf("LLM generation failed: %w", err)
+
+		lastErr = err
+
+		// Only retry on timeout / context deadline exceeded
+		if genCtx.Err() != context.DeadlineExceeded && ctx.Err() != context.DeadlineExceeded {
+			// Non-timeout error, fail immediately
+			return "", fmt.Errorf("LLM generation failed: %w", err)
+		}
+
+		if attempt < maxRetries {
+			backoff := time.Duration(1<<attempt) * time.Second // 1s, 2s, 4s, ...
+			fmt.Printf("[LLM] Generation timeout (attempt %d/%d), retrying in %v...\n", attempt+1, maxRetries, backoff)
+			if lg.onRetry != nil {
+				lg.onRetry(attempt+1, maxRetries, backoff)
+			}
+			select {
+			case <-time.After(backoff):
+				// continue to next retry
+			case <-ctx.Done():
+				return "", fmt.Errorf("LLM generation cancelled during retry backoff: %w", ctx.Err())
+			}
+		}
 	}
 
-	if len(strings.TrimSpace(completion)) == 0 {
-		return "", fmt.Errorf("LLM returned empty response. Please check: (1) Ollama is running, (2) model '%s' is pulled (run: ollama pull %s), (3) model has enough context window for the schema", lg.cfg.LLM.Model, lg.cfg.LLM.Model)
-	}
-
-	return extractSQL(completion), nil
+	return "", fmt.Errorf("LLM generation timed out after %d attempt(s) with exponential backoff (Ollama may be slow or unavailable): %w", maxRetries+1, lastErr)
 }
 
 // extractSQL cleans LLM output to extract raw SQL

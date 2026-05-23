@@ -114,6 +114,15 @@ func (p *Pipeline) Execute(ctx context.Context, sessionID string, db *sql.DB, di
 
 	// Build prompt with sample data if available (T013, T018)
 	sampleContext := p.discovery.GetSampleContext(discoverResult.Tables)
+
+	// Register retry callback to emit retry events to frontend
+	if lg, ok := p.llm.(*LLMGenerator); ok {
+		lg.SetRetryCallback(func(attempt int, maxRetries int, backoff time.Duration) {
+			p.streamManager.EmitRetry(sessionID, attempt, maxRetries, backoff.Milliseconds(), "timeout")
+		})
+		defer lg.SetRetryCallback(nil) // clean up after generation
+	}
+
 	var generatedSql string
 	if sampleContext != "" {
 		promptText := prompt.BuildWithSamples(dialect, query, schemas, dbInfo, sampleContext)

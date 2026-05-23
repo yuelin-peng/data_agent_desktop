@@ -170,3 +170,18 @@ func (sm *StreamManager) EmitComplete(sessionID string, status string, durationM
 		Payload:   payload,
 	})
 }
+
+// EmitRetry emits a retry event
+func (sm *StreamManager) EmitRetry(sessionID string, attempt int, maxRetries int, backoffMs int64, reason string) {
+	payload, _ := json.Marshal(events.RetryPayload{
+		Attempt:    attempt,
+		MaxRetries: maxRetries,
+		BackoffMs:  backoffMs,
+		Reason:     reason,
+	})
+	sm.Emit(sessionID, events.StreamEvent{
+		SessionID: sessionID,
+		Event:     "retry",
+		Payload:   payload,
+	})
+}

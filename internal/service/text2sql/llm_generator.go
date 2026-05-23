@@ -119,21 +119,65 @@ func (lg *LLMGenerator) generateFromPrompt(ctx context.Context, promptText strin
 func extractSQL(raw string) string {
 	raw = strings.TrimSpace(raw)
 
-	// Remove markdown code blocks
-	if strings.HasPrefix(raw, "```sql") {
-		raw = strings.TrimPrefix(raw, "```sql")
-		raw = strings.TrimSpace(raw)
-	}
-	if strings.HasPrefix(raw, "```") {
-		raw = strings.TrimPrefix(raw, "```")
-		raw = strings.TrimSpace(raw)
-	}
-	if strings.HasSuffix(raw, "```") {
-		raw = strings.TrimSuffix(raw, "```")
-		raw = strings.TrimSpace(raw)
+	// Try to find the first ```sql ... ``` code block
+	if idx := strings.Index(raw, "```sql"); idx != -1 {
+		blockStart := idx + len("```sql")
+		if endIdx := strings.Index(raw[blockStart:], "```"); endIdx != -1 {
+			sql := strings.TrimSpace(raw[blockStart : blockStart+endIdx])
+			return cleanSQLLines(sql)
+		}
 	}
 
-	// Extract just the first SQL statement
+	// Try to find the first ``` ... ``` code block (without language tag)
+	if idx := strings.Index(raw, "```"); idx != -1 {
+		blockStart := idx + len("```")
+		if endIdx := strings.Index(raw[blockStart:], "```"); endIdx != -1 {
+			sql := strings.TrimSpace(raw[blockStart : blockStart+endIdx])
+			return cleanSQLLines(sql)
+		}
+	}
+
+	// Fallback: find the first line that looks like SQL and extract until blank line
+	lines := strings.Split(raw, "\n")
+	var sqlLines []string
+	foundSQL := false
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" {
+			if foundSQL {
+				break // stop at first blank line after SQL starts
+			}
+			continue
+		}
+		if strings.HasPrefix(trimmed, "--") {
+			continue
+		}
+		upper := strings.ToUpper(trimmed)
+		if !foundSQL && (strings.HasPrefix(upper, "SELECT") || strings.HasPrefix(upper, "WITH") || strings.HasPrefix(upper, "EXPLAIN")) {
+			foundSQL = true
+		}
+		if foundSQL {
+			sqlLines = append(sqlLines, line)
+		}
+	}
+
+	if len(sqlLines) > 0 {
+		return strings.Join(sqlLines, "\n")
+	}
+
+	// Last resort: only return cleaned text if it looks like SQL
+	cleaned := cleanSQLLines(raw)
+	if len(cleaned) > 0 {
+		upper := strings.ToUpper(cleaned)
+		if strings.HasPrefix(upper, "SELECT") || strings.HasPrefix(upper, "WITH") || strings.HasPrefix(upper, "EXPLAIN") {
+			return cleaned
+		}
+	}
+	return ""
+}
+
+// cleanSQLLines removes empty lines and SQL comments from raw SQL text
+func cleanSQLLines(raw string) string {
 	lines := strings.Split(raw, "\n")
 	var sqlLines []string
 	for _, line := range lines {
@@ -143,6 +187,5 @@ func extractSQL(raw string) string {
 		}
 		sqlLines = append(sqlLines, line)
 	}
-
 	return strings.Join(sqlLines, "\n")
 }

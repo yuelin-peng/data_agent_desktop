@@ -150,7 +150,7 @@ func (s *TableSampler) SampleTable(ctx context.Context, db *sql.DB, tableName st
 
 		values := make(map[string]string)
 		for i, col := range cols {
-			values[col] = fmt.Sprintf("%v", scanArgs[i])
+			values[col] = formatSampleValue(scanArgs[i])
 		}
 
 		// Apply PII filtering
@@ -287,6 +287,59 @@ func (s *TableSampler) DetectEnumColumns(ctx context.Context, db *sql.DB, tableN
 	}
 
 	return enumSets, nil
+}
+
+// formatSampleValue converts a scanned database value to a clean string representation.
+// Handles []byte (UUIDs, binary), nil (NULL), and long text gracefully.
+func formatSampleValue(v interface{}) string {
+	if v == nil {
+		return "NULL"
+	}
+
+	switch val := v.(type) {
+	case []byte:
+		// Database drivers often return strings/UUIDs as []byte
+		s := string(val)
+		// If it's printable ASCII (likely text/UUID), use as string
+		if isPrintableASCII(s) {
+			return truncateString(s, 100)
+		}
+		// Binary data: show hex prefix + length
+		return fmt.Sprintf("<binary:%d bytes>", len(val))
+	case string:
+		return truncateString(val, 100)
+	case time.Time:
+		return val.Format("2006-01-02 15:04:05")
+	case float64:
+		// Avoid scientific notation for simple numbers
+		if val == float64(int64(val)) {
+			return fmt.Sprintf("%.0f", val)
+		}
+		return fmt.Sprintf("%g", val)
+	default:
+		return fmt.Sprintf("%v", v)
+	}
+}
+
+// isPrintableASCII reports whether s contains only printable ASCII characters.
+func isPrintableASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < 32 || s[i] > 126 {
+			return false
+		}
+	}
+	return len(s) > 0
+}
+
+// truncateString truncates s to maxLen and appends "..." if truncated.
+func truncateString(s string, maxLen int) string {
+	if len(s) <= maxLen {
+		return s
+	}
+	if maxLen <= 3 {
+		return s[:maxLen]
+	}
+	return s[:maxLen-3] + "..."
 }
 
 // countRows returns the number of rows in a table (helper for T007a)

@@ -26,6 +26,10 @@ func (m *mockLLMForIntegration) GenerateFromPrompt(ctx context.Context, promptTe
 	return m.response, nil
 }
 
+func (m *mockLLMForIntegration) GenerateRawFromPrompt(ctx context.Context, promptText string) (string, error) {
+	return m.response, nil
+}
+
 // setupTestDB creates a SQLite database with 20+ tables for integration testing
 func setupTestDB(t *testing.T) *sql.DB {
 	db, err := sql.Open("sqlite", ":memory:")

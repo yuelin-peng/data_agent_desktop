@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import { Settings, Shield, Database, Clock, Hash, Zap } from 'lucide-react';
+import { Settings, Shield, Database, Clock, Hash, Zap, Gauge, RefreshCw } from 'lucide-react';
 
 export interface SamplingConfigUI {
   enabled: boolean;
@@ -12,6 +12,14 @@ export interface SamplingConfigUI {
 export interface RelevanceConfigUI {
   enabled: boolean;
   timeoutSeconds: number;
+  cacheMaxEntries: number;
+  cacheTTLSeconds: number;
+  maxRetries: number;
+  retryBackoffMs: number;
+  circuitBreakerThreshold: number;
+  circuitBreakerResetSeconds: number;
+  enableConfidenceScoring: boolean;
+  enableFewShotPrompts: boolean;
 }
 
 export interface ConnectionConfigUI {
@@ -35,6 +43,14 @@ const defaultSamplingConfig: SamplingConfigUI = {
 const defaultRelevanceConfig: RelevanceConfigUI = {
   enabled: true,
   timeoutSeconds: 10,
+  cacheMaxEntries: 1000,
+  cacheTTLSeconds: 300,
+  maxRetries: 2,
+  retryBackoffMs: 1000,
+  circuitBreakerThreshold: 5,
+  circuitBreakerResetSeconds: 30,
+  enableConfidenceScoring: true,
+  enableFewShotPrompts: true,
 };
 
 const defaultConfig: ConnectionConfigUI = {
@@ -189,7 +205,7 @@ export default function ConnectionSettings({ initialConfig, onChange }: Connecti
           <div className="space-y-1">
             <label className="text-sm font-medium text-gray-700">Enable LLM Relevance Filtering</label>
             <p className="text-xs text-gray-500">
-              Use LLM to filter irrelevant tables before SQL generation
+              Use LLM to identify relevant tables directly from schema (no keyword pre-filtering)
             </p>
           </div>
           <button
@@ -225,6 +241,114 @@ export default function ConnectionSettings({ initialConfig, onChange }: Connecti
                 className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-green-500 focus:outline-none focus:ring-1 focus:ring-green-500"
               />
               <p className="text-xs text-gray-500">Maximum time for LLM relevance assessment (1-60 seconds)</p>
+            </div>
+
+            {/* Cache Settings */}
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <Database className="w-4 h-4 text-gray-500" />
+                <label className="text-sm font-medium text-gray-700">Cache Max Entries</label>
+              </div>
+              <input
+                type="number"
+                min={1}
+                max={10000}
+                value={config.relevance.cacheMaxEntries}
+                onChange={(e) => updateRelevance({ cacheMaxEntries: parseInt(e.target.value, 10) || 1000 })}
+                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-green-500 focus:outline-none focus:ring-1 focus:ring-green-500"
+              />
+              <p className="text-xs text-gray-500">Maximum cached relevance results (1-10000)</p>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <Clock className="w-4 h-4 text-gray-500" />
+                <label className="text-sm font-medium text-gray-700">Cache TTL (seconds)</label>
+              </div>
+              <input
+                type="number"
+                min={1}
+                max={3600}
+                value={config.relevance.cacheTTLSeconds}
+                onChange={(e) => updateRelevance({ cacheTTLSeconds: parseInt(e.target.value, 10) || 300 })}
+                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-green-500 focus:outline-none focus:ring-1 focus:ring-green-500"
+              />
+              <p className="text-xs text-gray-500">Cache entry lifetime in seconds (1-3600)</p>
+            </div>
+
+            {/* Retry Settings */}
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <RefreshCw className="w-4 h-4 text-gray-500" />
+                <label className="text-sm font-medium text-gray-700">Max Retries</label>
+              </div>
+              <input
+                type="number"
+                min={0}
+                max={5}
+                value={config.relevance.maxRetries}
+                onChange={(e) => updateRelevance({ maxRetries: parseInt(e.target.value, 10) || 2 })}
+                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-green-500 focus:outline-none focus:ring-1 focus:ring-green-500"
+              />
+              <p className="text-xs text-gray-500">Number of retries on LLM failure (0-5)</p>
+            </div>
+
+            {/* Circuit Breaker */}
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <Gauge className="w-4 h-4 text-gray-500" />
+                <label className="text-sm font-medium text-gray-700">Circuit Breaker Threshold</label>
+              </div>
+              <input
+                type="number"
+                min={1}
+                max={20}
+                value={config.relevance.circuitBreakerThreshold}
+                onChange={(e) => updateRelevance({ circuitBreakerThreshold: parseInt(e.target.value, 10) || 5 })}
+                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-green-500 focus:outline-none focus:ring-1 focus:ring-green-500"
+              />
+              <p className="text-xs text-gray-500">Consecutive failures before disabling LLM calls (1-20)</p>
+            </div>
+
+            {/* Features */}
+            <div className="flex items-center justify-between">
+              <div className="space-y-1">
+                <label className="text-sm font-medium text-gray-700">Confidence Scoring</label>
+                <p className="text-xs text-gray-500">Show confidence level for table selections</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => updateRelevance({ enableConfidenceScoring: !config.relevance.enableConfidenceScoring })}
+                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                  config.relevance.enableConfidenceScoring ? 'bg-green-600' : 'bg-gray-200'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                    config.relevance.enableConfidenceScoring ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+
+            <div className="flex items-center justify-between">
+              <div className="space-y-1">
+                <label className="text-sm font-medium text-gray-700">Few-Shot Prompts</label>
+                <p className="text-xs text-gray-500">Include examples in LLM prompts for better accuracy</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => updateRelevance({ enableFewShotPrompts: !config.relevance.enableFewShotPrompts })}
+                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                  config.relevance.enableFewShotPrompts ? 'bg-green-600' : 'bg-gray-200'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                    config.relevance.enableFewShotPrompts ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
             </div>
           </div>
         )}

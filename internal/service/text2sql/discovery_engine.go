@@ -69,6 +69,11 @@ func (de *DiscoveryEngine) SetRelevanceAssessor(assessor *RelevanceAssessor) {
 	de.relevanceAssessor = assessor
 }
 
+// GetRelevanceAssessor returns the current relevance assessor for observability
+func (de *DiscoveryEngine) GetRelevanceAssessor() *RelevanceAssessor {
+	return de.relevanceAssessor
+}
+
 // BuildTopology scans database metadata and builds the topology graph
 func (de *DiscoveryEngine) BuildTopology(ctx context.Context, db *sql.DB, dialect string) error {
 	// Skip if topology already populated (for testing)
@@ -286,22 +291,91 @@ func (de *DiscoveryEngine) Discover(query string) (*DiscoverResult, error) {
 	return de.DiscoverWithContext(nil, query)
 }
 
-// DiscoverWithContext finds relevant tables using a two-pass approach:
-// 1. Keyword-based discovery produces candidate tables
-// 2. LLM relevance assessment filters candidates (if enabled and sufficient tables)
+// DiscoverWithContext finds relevant tables using LLM as the primary mechanism.
+// For small schemas, sends all tables directly to the LLM.
+// For large schemas, uses a two-stage LLM approach (names first, then full schemas).
+// Falls back to keyword-based discovery only when LLM fails.
 func (de *DiscoveryEngine) DiscoverWithContext(ctx context.Context, query string) (*DiscoverResult, error) {
 	if de.graph == nil || len(de.graph.Tables) == 0 {
 		return nil, fmt.Errorf("topology not built")
 	}
 
-	// Tokenize query and expand with informal terminology
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
+	totalTables := len(de.graph.Tables)
+	relevanceCfg := de.cfg.Discovery.Relevance
+
+	// === BYPASS: Small schemas or disabled ===
+	if !relevanceCfg.Enabled || totalTables < relevanceCfg.BypassThreshold || de.relevanceAssessor == nil {
+		allTables := make([]string, 0, totalTables)
+		allScores := make(map[string]float64)
+		for name := range de.graph.Tables {
+			allTables = append(allTables, name)
+			allScores[name] = 0.1
+		}
+		if de.cfg.Discovery.ExpandForeignKeys {
+			allTables = de.expandFKs(allTables)
+		}
+		return &DiscoverResult{
+			Tables:      allTables,
+			MatchScores: allScores,
+		}, nil
+	}
+
+	// Collect all table nodes
+	var allNodes []*topology.TableNode
+	for _, node := range de.graph.Tables {
+		allNodes = append(allNodes, node)
+	}
+
+	// === PRIMARY: LLM-driven discovery ===
+	var relevanceResult *RelevanceResult
+	var err error
+
+	if totalTables <= relevanceCfg.MaxTablesPerCall {
+		// Small schema: send all tables to LLM directly
+		relevanceResult, err = de.relevanceAssessor.Assess(ctx, de.schemaHash, query, allNodes)
+	} else {
+		// Large schema: two-stage LLM (names first, then full schemas)
+		relevanceResult, err = de.relevanceAssessor.AssessWithTwoStage(ctx, de.schemaHash, query, allNodes)
+	}
+
+	if err == nil && len(relevanceResult.Tables) > 0 {
+		// Build scores from LLM results
+		finalScores := make(map[string]float64)
+		for _, name := range relevanceResult.Tables {
+			finalScores[name] = 1.0
+			if relevanceResult.Confidence > 0 {
+				finalScores[name] = relevanceResult.Confidence
+			}
+		}
+
+		// NOTE: We do NOT expand foreign keys for LLM results.
+		// The LLM already understands relationships and will explicitly
+		// include related tables when they are needed for the query.
+		// FK expansion is only applied to keyword fallback results.
+		return &DiscoverResult{
+			Tables:      relevanceResult.Tables,
+			MatchScores: finalScores,
+		}, nil
+	}
+
+	// === FALLBACK: Keyword-based discovery ===
+	fmt.Printf("[Discovery] LLM discovery failed (%v), falling back to keyword-based discovery\n", err)
+	return de.discoverWithKeywords(query)
+}
+
+// discoverWithKeywords performs traditional keyword-based discovery.
+// Used as fallback when LLM-driven discovery fails.
+func (de *DiscoveryEngine) discoverWithKeywords(query string) (*DiscoverResult, error) {
 	originalTerms := tokenize(query)
 	if len(originalTerms) == 0 {
 		return nil, fmt.Errorf("query contains no searchable terms")
 	}
 	expandedTerms := de.expandTerms(originalTerms)
 
-	// === PASS 1: Keyword-based discovery ===
 	candidates := make(map[string]float64)
 	for tableName, table := range de.graph.Tables {
 		score := de.scoreTable(tableName, table, originalTerms, expandedTerms)
@@ -327,7 +401,7 @@ func (de *DiscoveryEngine) DiscoverWithContext(ctx context.Context, query string
 			suggestion)
 	}
 
-	// Sort keyword candidates by score
+	// Sort candidates by score
 	var keywordResults []string
 	for len(keywordResults) < de.cfg.Discovery.MaxCandidateTables && len(candidates) > 0 {
 		bestTable := ""
@@ -344,7 +418,6 @@ func (de *DiscoveryEngine) DiscoverWithContext(ctx context.Context, query string
 		}
 	}
 
-	// Build match scores for keyword results
 	matchScores := make(map[string]float64)
 	for _, name := range keywordResults {
 		if table, ok := de.graph.GetTable(name); ok {
@@ -352,95 +425,13 @@ func (de *DiscoveryEngine) DiscoverWithContext(ctx context.Context, query string
 		}
 	}
 
-	// === BYPASS CHECK: Skip LLM relevance for small schemas ===
-	totalTables := len(de.graph.Tables)
-	relevanceCfg := de.cfg.Discovery.Relevance
-	if !relevanceCfg.Enabled || totalTables < relevanceCfg.BypassThreshold || de.relevanceAssessor == nil {
-		// Return ALL tables when bypassing (with < 5 tables, filtering is negligible)
-		allTables := make([]string, 0, totalTables)
-		allScores := make(map[string]float64)
-		for name := range de.graph.Tables {
-			allTables = append(allTables, name)
-			allScores[name] = 0.1
-		}
-		if de.cfg.Discovery.ExpandForeignKeys {
-			allTables = de.expandFKs(allTables)
-		}
-		return &DiscoverResult{
-			Tables:      allTables,
-			MatchScores: allScores,
-		}, nil
-	}
-
-	// === PASS 2: LLM relevance assessment ===
-	// Pre-filter to top N candidates to fit context window
-	candidateNodes := make([]*topology.TableNode, 0, len(keywordResults))
-	for _, name := range keywordResults {
-		if table, ok := de.graph.GetTable(name); ok {
-			candidateNodes = append(candidateNodes, table)
-		}
-	}
-
-	// Limit candidates to MaxTablesPerCall
-	if len(candidateNodes) > relevanceCfg.MaxTablesPerCall {
-		candidateNodes = candidateNodes[:relevanceCfg.MaxTablesPerCall]
-	}
-
-	// Use background context if none provided (legacy callers)
-	if ctx == nil {
-		ctx = context.Background()
-	}
-
-	relevanceResult, err := de.relevanceAssessor.Assess(ctx, de.schemaHash, query, candidateNodes)
-	if err != nil {
-		// T016: Timeout/error → fallback to keyword discovery results
-		fmt.Printf("[Discovery] LLM relevance failed (%v), falling back to keyword results\n", err)
-		if de.cfg.Discovery.ExpandForeignKeys {
-			keywordResults = de.expandFKs(keywordResults)
-		}
-		return &DiscoverResult{
-			Tables:      keywordResults,
-			MatchScores: matchScores,
-		}, nil
-	}
-
-	if len(relevanceResult.Tables) == 0 {
-		// T017: Empty/invalid response → fallback to all discovered tables
-		fmt.Printf("[Discovery] LLM returned no relevant tables, falling back to all tables\n")
-		allTables := make([]string, 0, len(de.graph.Tables))
-		allScores := make(map[string]float64)
-		for name := range de.graph.Tables {
-			allTables = append(allTables, name)
-			allScores[name] = 0.1
-		}
-		if de.cfg.Discovery.ExpandForeignKeys {
-			allTables = de.expandFKs(allTables)
-		}
-		return &DiscoverResult{
-			Tables:      allTables,
-			MatchScores: allScores,
-		}, nil
-	}
-
-	// Build final result from LLM-selected tables
-	finalTables := relevanceResult.Tables
-	finalScores := make(map[string]float64)
-	for _, name := range finalTables {
-		if score, ok := matchScores[name]; ok {
-			finalScores[name] = score
-		} else {
-			finalScores[name] = 1.0 // LLM-selected table gets max score
-		}
-	}
-
-	// Expand via foreign keys if enabled
 	if de.cfg.Discovery.ExpandForeignKeys {
-		finalTables = de.expandFKs(finalTables)
+		keywordResults = de.expandFKs(keywordResults)
 	}
 
 	return &DiscoverResult{
-		Tables:      finalTables,
-		MatchScores: finalScores,
+		Tables:      keywordResults,
+		MatchScores: matchScores,
 	}, nil
 }
 

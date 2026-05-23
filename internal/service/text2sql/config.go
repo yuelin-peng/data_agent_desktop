@@ -35,6 +35,20 @@ type RelevanceConfig struct {
 	MaxTablesPerCall    int  `yaml:"max_tables_per_call"`
 	BypassThreshold     int  `yaml:"bypass_threshold"`
 	UseKeywordPreFilter bool `yaml:"use_keyword_prefilter"`
+	// Cache settings
+	CacheMaxEntries int `yaml:"cache_max_entries"`
+	CacheTTLSeconds int `yaml:"cache_ttl_seconds"`
+	// Retry settings
+	MaxRetries     int `yaml:"max_retries"`
+	RetryBackoffMs int `yaml:"retry_backoff_ms"`
+	// Robustness
+	CircuitBreakerThreshold    int `yaml:"circuit_breaker_threshold"`
+	CircuitBreakerResetSeconds int `yaml:"circuit_breaker_reset_seconds"`
+	// Accuracy
+	EnableConfidenceScoring bool `yaml:"enable_confidence_scoring"`
+	EnableFewShotPrompts    bool `yaml:"enable_few_shot_prompts"`
+	// Scope
+	EnableColumnLevel bool `yaml:"enable_column_level"`
 }
 
 // SecurityConfig configures security settings
@@ -62,6 +76,24 @@ func (c *RelevanceConfig) Validate() error {
 	if c.BypassThreshold < 1 || c.BypassThreshold > 20 {
 		return fmt.Errorf("bypass_threshold must be between 1 and 20, got %d", c.BypassThreshold)
 	}
+	if c.CacheMaxEntries < 1 || c.CacheMaxEntries > 10000 {
+		return fmt.Errorf("cache_max_entries must be between 1 and 10000, got %d", c.CacheMaxEntries)
+	}
+	if c.CacheTTLSeconds < 1 || c.CacheTTLSeconds > 3600 {
+		return fmt.Errorf("cache_ttl_seconds must be between 1 and 3600, got %d", c.CacheTTLSeconds)
+	}
+	if c.MaxRetries < 0 || c.MaxRetries > 5 {
+		return fmt.Errorf("max_retries must be between 0 and 5, got %d", c.MaxRetries)
+	}
+	if c.RetryBackoffMs < 100 || c.RetryBackoffMs > 10000 {
+		return fmt.Errorf("retry_backoff_ms must be between 100 and 10000, got %d", c.RetryBackoffMs)
+	}
+	if c.CircuitBreakerThreshold < 1 || c.CircuitBreakerThreshold > 20 {
+		return fmt.Errorf("circuit_breaker_threshold must be between 1 and 20, got %d", c.CircuitBreakerThreshold)
+	}
+	if c.CircuitBreakerResetSeconds < 1 || c.CircuitBreakerResetSeconds > 300 {
+		return fmt.Errorf("circuit_breaker_reset_seconds must be between 1 and 300, got %d", c.CircuitBreakerResetSeconds)
+	}
 	return nil
 }
 
@@ -80,11 +112,20 @@ func DefaultConfig() *Config {
 			FuzzyMatchThreshold: 0.3,
 			ExpandForeignKeys:   true,
 			Relevance: RelevanceConfig{
-				Enabled:             true,
-				TimeoutSeconds:      10,
-				MaxTablesPerCall:    50,
-				BypassThreshold:     5,
-				UseKeywordPreFilter: true,
+				Enabled:                    true,
+				TimeoutSeconds:             10,
+				MaxTablesPerCall:           50,
+				BypassThreshold:            5,
+				UseKeywordPreFilter:        true,
+				CacheMaxEntries:            1000,
+				CacheTTLSeconds:            300,
+				MaxRetries:                 2,
+				RetryBackoffMs:             1000,
+				CircuitBreakerThreshold:    5,
+				CircuitBreakerResetSeconds: 30,
+				EnableConfidenceScoring:    true,
+				EnableFewShotPrompts:       true,
+				EnableColumnLevel:          false,
 			},
 		},
 		Security: SecurityConfig{

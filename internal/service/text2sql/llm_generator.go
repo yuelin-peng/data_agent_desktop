@@ -81,6 +81,19 @@ func (lg *LLMGenerator) GenerateFromPrompt(ctx context.Context, promptText strin
 	if err := lg.initLLM(); err != nil {
 		return "", err
 	}
+	raw, err := lg.generateFromPrompt(ctx, promptText)
+	if err != nil {
+		return "", err
+	}
+	return extractSQL(raw), nil
+}
+
+// GenerateRawFromPrompt generates raw text from a pre-built prompt without SQL extraction.
+// Used for non-SQL tasks like relevance assessment where the response is JSON.
+func (lg *LLMGenerator) GenerateRawFromPrompt(ctx context.Context, promptText string) (string, error) {
+	if err := lg.initLLM(); err != nil {
+		return "", err
+	}
 	return lg.generateFromPrompt(ctx, promptText)
 }
 
@@ -112,7 +125,8 @@ func (lg *LLMGenerator) generateFromPrompt(ctx context.Context, promptText strin
 			if attempt > 0 {
 				fmt.Printf("[LLM] Generation succeeded after %d retry(s)\n", attempt)
 			}
-			return extractSQL(completion), nil
+			fmt.Printf("[LLM] Raw response length: %d chars\n", len(completion))
+			return completion, nil
 		}
 
 		lastErr = err

@@ -25,33 +25,79 @@ type RelevancePrompt struct {
 	Tables   []TableSchemaSummary
 }
 
-// Build creates the LLM prompt for relevance assessment.
-// The prompt asks the LLM to identify which tables are relevant to the user's question.
+// Build creates the LLM prompt for relevance assessment with full schema details.
 func (rp *RelevancePrompt) Build() string {
+	return rp.buildPrompt(false, false)
+}
+
+// BuildWithColumns creates the LLM prompt that also requests column-level relevance.
+func (rp *RelevancePrompt) BuildWithColumns() string {
+	return rp.buildPrompt(false, true)
+}
+
+// BuildCompact creates a compact LLM prompt with only table names (no columns).
+// Used for large schemas where we do two-stage LLM filtering.
+func (rp *RelevancePrompt) BuildCompact() string {
+	return rp.buildPrompt(true, false)
+}
+
+func (rp *RelevancePrompt) buildPrompt(compact bool, columnLevel bool) string {
 	var b strings.Builder
 
-	b.WriteString("You are a database expert. Given a user's question and a list of database tables with their columns, identify which tables are needed to answer the question.\n\n")
-	b.WriteString(fmt.Sprintf("User question: \"%s\"\n\n", rp.Question))
-	b.WriteString("Available tables:\n")
-
-	for _, table := range rp.Tables {
-		b.WriteString(fmt.Sprintf("- %s (", table.Name))
-		for i, col := range table.Columns {
-			if i > 0 {
-				b.WriteString(", ")
-			}
-			b.WriteString(fmt.Sprintf("%s: %s", col.Name, col.DataType))
-		}
-		b.WriteString(")\n")
+	if columnLevel {
+		b.WriteString("You are a database expert. Given a user's question and a list of database tables with their columns, identify which tables AND specific columns are needed to answer the question.\n\n")
+	} else {
+		b.WriteString("You are a database expert. Given a user's question and a list of database tables, identify which tables are needed to answer the question.\n\n")
 	}
+	b.WriteString(fmt.Sprintf("User question: \"%s\"\n\n", rp.Question))
 
-	b.WriteString("\nRespond ONLY with a JSON object in this exact format:\n")
-	b.WriteString("{\n")
-	b.WriteString("  \"relevant_tables\": [\"table1\", \"table2\"],\n")
-	b.WriteString("  \"reasoning\": \"brief explanation\"\n")
-	b.WriteString("}\n\n")
-	b.WriteString("If no tables are relevant, return: {\"relevant_tables\": [], \"reasoning\": \"...\"}\n")
-	b.WriteString("Include ONLY table names from the Available tables list above. Do not invent table names.")
+	if compact {
+		b.WriteString("Available table names:\n")
+		for _, table := range rp.Tables {
+			b.WriteString(fmt.Sprintf("- %s\n", table.Name))
+		}
+		b.WriteString("\nRespond ONLY with a JSON object in this exact format:\n")
+		b.WriteString("{\n")
+		b.WriteString("  \"relevant_tables\": [\"table1\", \"table2\"],\n")
+		b.WriteString("  \"reasoning\": \"brief explanation\"\n")
+		b.WriteString("}\n\n")
+		b.WriteString("If no tables are relevant, return: {\"relevant_tables\": [], \"reasoning\": \"...\"}\n")
+		b.WriteString("Include ONLY table names from the Available table names list above. Do not invent table names.")
+	} else {
+		b.WriteString("Available tables:\n")
+		for _, table := range rp.Tables {
+			b.WriteString(fmt.Sprintf("- %s (", table.Name))
+			for i, col := range table.Columns {
+				if i > 0 {
+					b.WriteString(", ")
+				}
+				b.WriteString(fmt.Sprintf("%s: %s", col.Name, col.DataType))
+			}
+			b.WriteString(")\n")
+		}
+
+		b.WriteString("\nRespond ONLY with a JSON object in this exact format:\n")
+		b.WriteString("{\n")
+		if columnLevel {
+			b.WriteString("  \"relevant_tables\": [\"table1\", \"table2\"],\n")
+			b.WriteString("  \"relevant_columns\": [\n")
+			b.WriteString("    {\"table\": \"table1\", \"column\": \"col1\"},\n")
+			b.WriteString("    {\"table\": \"table1\", \"column\": \"col2\"}\n")
+			b.WriteString("  ],\n")
+			b.WriteString("  \"reasoning\": \"brief explanation\"\n")
+		} else {
+			b.WriteString("  \"relevant_tables\": [\"table1\", \"table2\"],\n")
+			b.WriteString("  \"reasoning\": \"brief explanation\"\n")
+		}
+		b.WriteString("}\n\n")
+		if columnLevel {
+			b.WriteString("If no tables are relevant, return: {\"relevant_tables\": [], \"relevant_columns\": [], \"reasoning\": \"...\"}\n")
+			b.WriteString("Include ONLY table and column names from the Available tables list above. Do not invent names.")
+		} else {
+			b.WriteString("If no tables are relevant, return: {\"relevant_tables\": [], \"reasoning\": \"...\"}\n")
+			b.WriteString("Include ONLY table names from the Available tables list above. Do not invent table names.")
+		}
+	}
 
 	return b.String()
 }

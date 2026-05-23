@@ -23,6 +23,33 @@ type Result struct {
 	Violation   string `json:"violation,omitempty"`
 }
 
+// AuditSamplingQuery validates that a sampling query is safe (SELECT-only, no mutations)
+func (sa *SecurityAudit) AuditSamplingQuery(sql string) *Result {
+	result := &Result{
+		Passed:      true,
+		OriginalSQL: sql,
+	}
+
+	// Sampling queries must be SELECT-only
+	lowerSQL := strings.ToLower(sql)
+	if !sa.isSelectOnly(lowerSQL) {
+		result.Passed = false
+		result.Violation = "Sampling query must be SELECT-only"
+		return result
+	}
+
+	// Check for forbidden keywords
+	for _, keyword := range sa.cfg.Security.ForbiddenKeywords {
+		if sa.containsWord(lowerSQL, strings.ToLower(keyword)) {
+			result.Passed = false
+			result.Violation = fmt.Sprintf("Forbidden keyword in sampling query: %s", keyword)
+			return result
+		}
+	}
+
+	return result
+}
+
 // Audit checks SQL for security violations and injects LIMIT
 func (sa *SecurityAudit) Audit(sql string) *Result {
 	original := sql

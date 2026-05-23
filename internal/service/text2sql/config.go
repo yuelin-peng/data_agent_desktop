@@ -6,6 +6,7 @@ type Config struct {
 	Discovery DiscoveryConfig `yaml:"discovery"`
 	Security  SecurityConfig  `yaml:"security"`
 	Execution ExecutionConfig `yaml:"execution"`
+	Sampling  SamplingConfig  `yaml:"sampling"`
 }
 
 // LLMConfig configures the LLM provider
@@ -63,5 +64,6 @@ func DefaultConfig() *Config {
 			TimeoutSeconds: 10,
 			MaxRetries:     3,
 		},
+		Sampling: *DefaultSamplingConfig(),
 	}
 }

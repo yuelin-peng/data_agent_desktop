@@ -112,3 +112,45 @@ func TestSecurityAudit_KeywordInString(t *testing.T) {
 		t.Log("Note: Keyword-in-string detection is a known limitation of simple text matching")
 	}
 }
+
+// T008d: Security injection tests for sampling queries
+func TestSecurityAudit_SamplingQueries(t *testing.T) {
+	cfg := DefaultConfig()
+	sa := NewSecurityAudit(cfg)
+
+	tests := []struct {
+		name     string
+		sql      string
+		expected bool
+	}{
+		// Valid sampling queries
+		{"SELECT LIMIT", "SELECT * FROM users LIMIT 100", true},
+		{"SELECT DISTINCT", "SELECT DISTINCT status FROM users LIMIT 50", true},
+		{"SELECT COUNT", "SELECT COUNT(DISTINCT status) FROM users", true},
+		{"SELECT TOP SQL Server", "SELECT TOP 100 * FROM users", true},
+
+		// Injection attempts that should be blocked
+		{"SELECT with DROP", "SELECT * FROM users; DROP TABLE users", false},
+		{"SELECT with DELETE", "SELECT * FROM users WHERE id = 1; DELETE FROM users", false},
+		{"SELECT with INSERT", "SELECT * FROM users; INSERT INTO logs VALUES ('hack')", false},
+		{"SELECT with UPDATE", "SELECT * FROM users; UPDATE users SET admin = true", false},
+		{"SELECT with TRUNCATE", "SELECT * FROM users; TRUNCATE TABLE logs", false},
+
+		// Attempts to bypass with comments
+		{"Comment DROP", "SELECT * FROM users /* DROP TABLE users */", false},
+		{"Union injection", "SELECT * FROM users UNION SELECT * FROM passwords", true}, // UNION SELECT is still SELECT
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result := sa.AuditSamplingQuery(tt.sql)
+			if result.Passed != tt.expected {
+				if tt.expected {
+					t.Errorf("Expected sampling query to pass but got: %s", result.Violation)
+				} else {
+					t.Errorf("Expected sampling query to be blocked but it passed")
+				}
+			}
+		})
+	}
+}

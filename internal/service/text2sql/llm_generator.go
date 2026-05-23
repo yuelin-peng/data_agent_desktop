@@ -81,7 +81,19 @@ func (lg *LLMGenerator) GenerateWithContext(ctx context.Context, dialect string,
 
 	promptText := prompt.BuildWithContext(dialect, query, schemas, dbInfo, correctionContext)
 
-	// Add timeout to prevent hanging
+	return lg.generateFromPrompt(ctx, promptText)
+}
+
+// GenerateFromPrompt generates SQL from a pre-built prompt string
+func (lg *LLMGenerator) GenerateFromPrompt(ctx context.Context, promptText string) (string, error) {
+	if err := lg.initLLM(); err != nil {
+		return "", err
+	}
+	return lg.generateFromPrompt(ctx, promptText)
+}
+
+// generateFromPrompt is the internal implementation for all generation methods
+func (lg *LLMGenerator) generateFromPrompt(ctx context.Context, promptText string) (string, error) {
 	genCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
@@ -91,14 +103,15 @@ func (lg *LLMGenerator) GenerateWithContext(ctx context.Context, dialect string,
 	)
 	if err != nil {
 		if genCtx.Err() == context.DeadlineExceeded {
-			return "", fmt.Errorf("LLM correction timed out after 30s")
+			return "", fmt.Errorf("LLM generation timed out after 30s (Ollama may be slow or unavailable)")
 		}
 		return "", fmt.Errorf("LLM generation failed: %w", err)
 	}
 
 	if len(strings.TrimSpace(completion)) == 0 {
-		return "", fmt.Errorf("LLM returned empty response during self-correction. Model may not be responding correctly")
+		return "", fmt.Errorf("LLM returned empty response. Please check: (1) Ollama is running, (2) model '%s' is pulled (run: ollama pull %s), (3) model has enough context window for the schema", lg.cfg.LLM.Model, lg.cfg.LLM.Model)
 	}
+
 	return extractSQL(completion), nil
 }
 

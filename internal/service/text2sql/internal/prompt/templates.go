@@ -66,6 +66,44 @@ func BuildWithContext(dialect string, query string, schemas map[string]string, d
 	return b.String()
 }
 
+// BuildWithSamples creates a prompt that includes sample data from tables (T013, T018)
+func BuildWithSamples(dialect string, query string, schemas map[string]string, dbInfo string, sampleContext string) string {
+	var b strings.Builder
+
+	b.WriteString("You are an expert SQL query generator. Your task is to convert natural language questions into SQL queries.\n\n")
+	if dbInfo != "" {
+		b.WriteString("TARGET DATABASE: " + dbInfo + "\n\n")
+	}
+	b.WriteString("CRITICAL RULES:\n")
+	b.WriteString("- Generate ONLY SELECT queries\n")
+	b.WriteString("- NEVER use DELETE, DROP, UPDATE, INSERT, ALTER, TRUNCATE, or any data modification commands\n")
+	b.WriteString("- Use proper " + dialect + " syntax\n")
+	b.WriteString("- Include appropriate JOINs when multiple tables are needed\n")
+	b.WriteString("- Use table aliases for readability\n")
+	b.WriteString("- Return raw SQL only, no markdown, no explanations\n")
+	b.WriteString("- Use ONLY enum values provided in the sample data for WHERE clauses\n")
+	b.WriteString("- Do not guess enum values; use the exact values shown in the sample\n")
+
+	if len(schemas) > 0 {
+		b.WriteString("Available tables:\n")
+		for tableName, schema := range schemas {
+			b.WriteString(fmt.Sprintf("\nTable: %s\n%s\n", tableName, schema))
+		}
+		b.WriteString("\n")
+	}
+
+	if sampleContext != "" {
+		b.WriteString("SAMPLE DATA CONTEXT:\n")
+		b.WriteString(sampleContext)
+		b.WriteString("\n\n")
+	}
+
+	b.WriteString(fmt.Sprintf("User question: %s\n\n", query))
+	b.WriteString("Generate SQL:")
+
+	return b.String()
+}
+
 // BuildSchemaDDL creates a DDL snippet from table metadata
 func BuildSchemaDDL(tableName string, columns []ColumnInfo) string {
 	var b strings.Builder

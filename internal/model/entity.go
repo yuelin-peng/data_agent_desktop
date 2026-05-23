@@ -4,16 +4,17 @@ import "time"
 
 // ConnectionProfile represents a saved database connection
 type ConnectionProfile struct {
-	ID           string
-	Name         string
-	DbType       string
-	Host         string
-	Port         int
-	DatabaseName string
-	Username     string
-	KeyringKey   string
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	ID             string
+	Name           string
+	DbType         string
+	Host           string
+	Port           int
+	DatabaseName   string
+	Username       string
+	KeyringKey     string
+	SamplingConfig string // JSON-encoded sampling configuration
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 // QuerySession represents a single query execution session
@@ -104,15 +105,15 @@ type DocumentChunk struct {
 
 // SchemaCache represents cached database metadata
 type SchemaCache struct {
-	ID            string
-	ConnectionID  string
-	TableName     string
-	ColumnName    string
-	DataType      string
-	Comment       string
-	SampleValues  string
-	Keywords      string
-	UpdatedAt     time.Time
+	ID           string
+	ConnectionID string
+	TableName    string
+	ColumnName   string
+	DataType     string
+	Comment      string
+	SampleValues string
+	Keywords     string
+	UpdatedAt    time.Time
 }
 
 // AppConfig represents application configuration

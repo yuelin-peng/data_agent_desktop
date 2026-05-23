@@ -1,6 +1,9 @@
 package topology
 
-import "fmt"
+import (
+	"fmt"
+	"time"
+)
 
 // TableNode represents a database table in the topology graph
 type TableNode struct {
@@ -9,6 +12,31 @@ type TableNode struct {
 	Comment      string       `json:"comment,omitempty"`
 	ForeignKeys  []ForeignKey `json:"foreign_keys,omitempty"`
 	IncomingKeys []ForeignKey `json:"incoming_keys,omitempty"`
+
+	// NEW: Sample data fields (Phase 1 - T003)
+	SampleData  *TableSample `json:"sample_data,omitempty"` // nil if sampling disabled/failed
+	HasSampling bool         `json:"has_sampling"`          // true if sampling was attempted
+}
+
+// TableSample represents sampled data from a single table
+type TableSample struct {
+	TableName   string         `json:"table_name"`
+	SampledAt   time.Time      `json:"sampled_at"`
+	RowCount    int            `json:"row_count"`    // actual rows sampled (≤ 100)
+	Rows        []SampleRow    `json:"rows"`         // representative rows
+	EnumColumns []EnumValueSet `json:"enum_columns"` // enum-like columns with distinct values
+}
+
+// SampleRow is a single sampled row with column names and string values
+type SampleRow struct {
+	Values map[string]string `json:"values"` // column name → string representation
+}
+
+// EnumValueSet holds distinct values from an enumeration-like column
+type EnumValueSet struct {
+	ColumnName string   `json:"column_name"`
+	Values     []string `json:"values"` // distinct values (≤ 50)
+	Count      int      `json:"count"`  // actual distinct count
 }
 
 // ColumnNode represents a column within a table
@@ -22,19 +50,19 @@ type ColumnNode struct {
 
 // ForeignKey represents a foreign key relationship
 type ForeignKey struct {
-	ColumnName   string `json:"column_name"`
-	RefTableName string `json:"ref_table_name"`
+	ColumnName    string `json:"column_name"`
+	RefTableName  string `json:"ref_table_name"`
 	RefColumnName string `json:"ref_column_name"`
 }
 
 // Graph is the in-memory table topology graph
 type Graph struct {
-	Tables        map[string]*TableNode `json:"tables"`
-	DatabaseName  string                `json:"database_name"`
-	SchemaHash    string                `json:"schema_hash,omitempty"`
-	IsComplete    bool                  `json:"is_complete"`
-	LoadedCount   int                   `json:"loaded_count"`
-	TotalCount    int                   `json:"total_count"`
+	Tables       map[string]*TableNode `json:"tables"`
+	DatabaseName string                `json:"database_name"`
+	SchemaHash   string                `json:"schema_hash,omitempty"`
+	IsComplete   bool                  `json:"is_complete"`
+	LoadedCount  int                   `json:"loaded_count"`
+	TotalCount   int                   `json:"total_count"`
 }
 
 // NewGraph creates a new topology graph

@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
-
 )
 
 // AuditEvent represents a single audit log entry
@@ -21,11 +20,11 @@ type AuditEvent struct {
 
 // AuditLogger handles structured audit logging to file
 type AuditLogger struct {
-	cfg      *Config
-	mu       sync.Mutex
-	file     *os.File
-	encoder  *json.Encoder
-	logPath  string
+	cfg     *Config
+	mu      sync.Mutex
+	file    *os.File
+	encoder *json.Encoder
+	logPath string
 }
 
 // NewAuditLogger creates a new audit logger
@@ -88,6 +87,30 @@ func (a *AuditLogger) LogSecurityEvent(sessionID string, eventType string, sql s
 	a.LogEvent(sessionID, "security_"+eventType, map[string]interface{}{
 		"sql":    sql,
 		"reason": reason,
+	})
+}
+
+// LogSamplingEvent logs a sampling operation event (T026)
+func (a *AuditLogger) LogSamplingEvent(sessionID string, metrics SamplingMetrics) {
+	data := map[string]interface{}{
+		"table_name":   metrics.TableName,
+		"duration_ms":  metrics.DurationMs,
+		"rows_sampled": metrics.RowsSampled,
+		"enum_columns": metrics.EnumColumns,
+		"timestamp":    metrics.Timestamp,
+	}
+	if metrics.Error != "" {
+		data["error"] = metrics.Error
+	}
+	a.LogEvent(sessionID, "sampling", data)
+}
+
+// LogSamplingBatch logs aggregate sampling metrics for a topology build (T026)
+func (a *AuditLogger) LogSamplingBatch(sessionID string, tableCount int, totalDurationMs int64, totalErrors int) {
+	a.LogEvent(sessionID, "sampling_batch", map[string]interface{}{
+		"tables_count":      tableCount,
+		"total_duration_ms": totalDurationMs,
+		"total_errors":      totalErrors,
 	})
 }
 

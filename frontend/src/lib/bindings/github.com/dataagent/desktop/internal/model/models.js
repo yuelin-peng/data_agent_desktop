@@ -83,56 +83,56 @@ export class ChatMessage {
      * @param {Partial<ChatMessage>} [$$source = {}] - The source object to create the ChatMessage.
      */
     constructor($$source = {}) {
-        if (!("ID" in $$source)) {
+        if (!("id" in $$source)) {
             /**
              * @member
              * @type {string}
              */
-            this["ID"] = "";
+            this["id"] = "";
         }
-        if (!("SessionID" in $$source)) {
+        if (!("sessionId" in $$source)) {
             /**
              * @member
              * @type {string}
              */
-            this["SessionID"] = "";
+            this["sessionId"] = "";
         }
-        if (!("Role" in $$source)) {
+        if (!("role" in $$source)) {
             /**
              * "user" | "assistant"
              * @member
              * @type {string}
              */
-            this["Role"] = "";
+            this["role"] = "";
         }
-        if (!("Content" in $$source)) {
+        if (!("content" in $$source)) {
             /**
              * @member
              * @type {string}
              */
-            this["Content"] = "";
+            this["content"] = "";
         }
-        if (!("ModelID" in $$source)) {
+        if (/** @type {any} */(false)) {
             /**
              * @member
-             * @type {string | null}
+             * @type {string | null | undefined}
              */
-            this["ModelID"] = null;
+            this["modelId"] = undefined;
         }
-        if (!("Timestamp" in $$source)) {
+        if (!("timestamp" in $$source)) {
             /**
              * @member
              * @type {time$0.Time}
              */
-            this["Timestamp"] = null;
+            this["timestamp"] = null;
         }
-        if (!("Sequence" in $$source)) {
+        if (!("sequence" in $$source)) {
             /**
              * For ordering preservation during export/import
              * @member
              * @type {number}
              */
-            this["Sequence"] = 0;
+            this["sequence"] = 0;
         }
 
         Object.assign(this, $$source);
@@ -158,40 +158,54 @@ export class ChatSession {
      * @param {Partial<ChatSession>} [$$source = {}] - The source object to create the ChatSession.
      */
     constructor($$source = {}) {
-        if (!("ID" in $$source)) {
+        if (!("id" in $$source)) {
             /**
              * @member
              * @type {string}
              */
-            this["ID"] = "";
+            this["id"] = "";
         }
-        if (!("Name" in $$source)) {
+        if (!("name" in $$source)) {
             /**
              * @member
              * @type {string}
              */
-            this["Name"] = "";
+            this["name"] = "";
         }
-        if (!("ConnectionID" in $$source)) {
+        if (!("connectionId" in $$source)) {
             /**
              * @member
              * @type {string}
              */
-            this["ConnectionID"] = "";
+            this["connectionId"] = "";
         }
-        if (!("CreatedAt" in $$source)) {
+        if (!("connectionName" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["connectionName"] = "";
+        }
+        if (!("createdAt" in $$source)) {
             /**
              * @member
              * @type {time$0.Time}
              */
-            this["CreatedAt"] = null;
+            this["createdAt"] = null;
         }
-        if (!("DeletedAt" in $$source)) {
+        if (/** @type {any} */(false)) {
             /**
              * @member
-             * @type {time$0.Time | null}
+             * @type {time$0.Time | null | undefined}
              */
-            this["DeletedAt"] = null;
+            this["deletedAt"] = undefined;
+        }
+        if (!("messageCount" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["messageCount"] = 0;
         }
 
         Object.assign(this, $$source);
@@ -685,26 +699,26 @@ export class SessionGroup {
      * @param {Partial<SessionGroup>} [$$source = {}] - The source object to create the SessionGroup.
      */
     constructor($$source = {}) {
-        if (!("ConnectionID" in $$source)) {
+        if (!("connectionId" in $$source)) {
             /**
              * @member
              * @type {string}
              */
-            this["ConnectionID"] = "";
+            this["connectionId"] = "";
         }
-        if (!("ConnectionName" in $$source)) {
+        if (!("connectionName" in $$source)) {
             /**
              * @member
              * @type {string}
              */
-            this["ConnectionName"] = "";
+            this["connectionName"] = "";
         }
-        if (!("Sessions" in $$source)) {
+        if (!("sessions" in $$source)) {
             /**
              * @member
              * @type {ChatSession[]}
              */
-            this["Sessions"] = [];
+            this["sessions"] = [];
         }
 
         Object.assign(this, $$source);
@@ -718,8 +732,8 @@ export class SessionGroup {
     static createFrom($$source = {}) {
         const $$createField2_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        if ("Sessions" in $$parsedSource) {
-            $$parsedSource["Sessions"] = $$createField2_0($$parsedSource["Sessions"]);
+        if ("sessions" in $$parsedSource) {
+            $$parsedSource["sessions"] = $$createField2_0($$parsedSource["sessions"]);
         }
         return new SessionGroup(/** @type {Partial<SessionGroup>} */($$parsedSource));
     }

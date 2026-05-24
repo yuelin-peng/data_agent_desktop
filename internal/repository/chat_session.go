@@ -31,10 +31,14 @@ func (r *ChatSessionRepository) Create(session *model.ChatSession) error {
 func (r *ChatSessionRepository) Get(id string) (*model.ChatSession, error) {
 	var session model.ChatSession
 	var deletedAt sql.NullTime
-	err := r.db.QueryRow(
-		"SELECT id, name, connection_id, created_at, deleted_at FROM chat_sessions WHERE id = ?",
+	err := r.db.QueryRow(`
+		SELECT s.id, s.name, s.connection_id, COALESCE(c.name, ''), s.created_at, s.deleted_at,
+			(SELECT COUNT(*) FROM chat_messages m WHERE m.session_id = s.id)
+		FROM chat_sessions s
+		LEFT JOIN connection_profiles c ON s.connection_id = c.id
+		WHERE s.id = ?`,
 		id,
-	).Scan(&session.ID, &session.Name, &session.ConnectionID, &session.CreatedAt, &deletedAt)
+	).Scan(&session.ID, &session.Name, &session.ConnectionID, &session.ConnectionName, &session.CreatedAt, &deletedAt, &session.MessageCount)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, fmt.Errorf("session not found")
@@ -49,8 +53,13 @@ func (r *ChatSessionRepository) Get(id string) (*model.ChatSession, error) {
 
 // ListByConnection returns all non-deleted sessions for a connection
 func (r *ChatSessionRepository) ListByConnection(connectionID string) ([]model.ChatSession, error) {
-	rows, err := r.db.Query(
-		"SELECT id, name, connection_id, created_at FROM chat_sessions WHERE connection_id = ? AND deleted_at IS NULL ORDER BY created_at DESC",
+	rows, err := r.db.Query(`
+		SELECT s.id, s.name, s.connection_id, COALESCE(c.name, ''), s.created_at,
+			(SELECT COUNT(*) FROM chat_messages m WHERE m.session_id = s.id)
+		FROM chat_sessions s
+		LEFT JOIN connection_profiles c ON s.connection_id = c.id
+		WHERE s.connection_id = ? AND s.deleted_at IS NULL
+		ORDER BY s.created_at DESC`,
 		connectionID,
 	)
 	if err != nil {
@@ -61,7 +70,7 @@ func (r *ChatSessionRepository) ListByConnection(connectionID string) ([]model.C
 	var sessions []model.ChatSession
 	for rows.Next() {
 		var s model.ChatSession
-		if err := rows.Scan(&s.ID, &s.Name, &s.ConnectionID, &s.CreatedAt); err != nil {
+		if err := rows.Scan(&s.ID, &s.Name, &s.ConnectionID, &s.ConnectionName, &s.CreatedAt, &s.MessageCount); err != nil {
 			return nil, err
 		}
 		sessions = append(sessions, s)
@@ -71,8 +80,13 @@ func (r *ChatSessionRepository) ListByConnection(connectionID string) ([]model.C
 
 // Search searches sessions by name across all connections
 func (r *ChatSessionRepository) Search(query string) ([]model.ChatSession, error) {
-	rows, err := r.db.Query(
-		"SELECT id, name, connection_id, created_at FROM chat_sessions WHERE name LIKE ? AND deleted_at IS NULL ORDER BY name ASC",
+	rows, err := r.db.Query(`
+		SELECT s.id, s.name, s.connection_id, COALESCE(c.name, ''), s.created_at,
+			(SELECT COUNT(*) FROM chat_messages m WHERE m.session_id = s.id)
+		FROM chat_sessions s
+		LEFT JOIN connection_profiles c ON s.connection_id = c.id
+		WHERE s.name LIKE ? AND s.deleted_at IS NULL
+		ORDER BY s.name ASC`,
 		"%"+query+"%",
 	)
 	if err != nil {
@@ -83,7 +97,7 @@ func (r *ChatSessionRepository) Search(query string) ([]model.ChatSession, error
 	var sessions []model.ChatSession
 	for rows.Next() {
 		var s model.ChatSession
-		if err := rows.Scan(&s.ID, &s.Name, &s.ConnectionID, &s.CreatedAt); err != nil {
+		if err := rows.Scan(&s.ID, &s.Name, &s.ConnectionID, &s.ConnectionName, &s.CreatedAt, &s.MessageCount); err != nil {
 			return nil, err
 		}
 		sessions = append(sessions, s)
@@ -113,7 +127,8 @@ func (r *ChatSessionRepository) UpdateName(id, name string) error {
 // ListAllGroups returns all non-deleted sessions grouped by connection
 func (r *ChatSessionRepository) ListAllGroups() ([]model.SessionGroup, error) {
 	rows, err := r.db.Query(`
-		SELECT s.id, s.name, s.connection_id, COALESCE(c.name, 'Orphaned'), s.created_at
+		SELECT s.id, s.name, s.connection_id, COALESCE(c.name, 'Orphaned'), s.created_at,
+			(SELECT COUNT(*) FROM chat_messages m WHERE m.session_id = s.id)
 		FROM chat_sessions s
 		LEFT JOIN connection_profiles c ON s.connection_id = c.id
 		WHERE s.deleted_at IS NULL
@@ -128,9 +143,10 @@ func (r *ChatSessionRepository) ListAllGroups() ([]model.SessionGroup, error) {
 	for rows.Next() {
 		var s model.ChatSession
 		var connName string
-		if err := rows.Scan(&s.ID, &s.Name, &s.ConnectionID, &connName, &s.CreatedAt); err != nil {
+		if err := rows.Scan(&s.ID, &s.Name, &s.ConnectionID, &connName, &s.CreatedAt, &s.MessageCount); err != nil {
 			return nil, err
 		}
+		s.ConnectionName = connName
 
 		if _, ok := groups[s.ConnectionID]; !ok {
 			groups[s.ConnectionID] = &model.SessionGroup{

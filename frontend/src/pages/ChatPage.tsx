@@ -58,13 +58,62 @@ export const ChatPage: React.FC = () => {
     setActiveMessages
   } = useSessionStore()
 
+  // Initialize page: restore session state if returning from another page
   useEffect(() => {
-    loadConnections()
-    loadSessions()
+    const init = async () => {
+      // Always refresh sessions list
+      await loadSessions()
+      
+      // If there's an active session in the store, restore it
+      const storedSession = useSessionStore.getState().activeSession
+      if (storedSession) {
+        await restoreSessionState(storedSession)
+      } else {
+        // No stored session — initialize from connections
+        await loadConnections()
+      }
+    }
+    
+    init()
+    
     return () => {
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current)
     }
   }, [])
+  
+  // Restore session state when returning from another page
+  const restoreSessionState = async (session: any) => {
+    try {
+      setConnectionId(session.connectionId || '')
+      
+      // Load messages for this session
+      // @ts-ignore
+      if (window.go?.app?.App?.GetSessionMessages) {
+        // @ts-ignore
+        const msgs = await window.go.app.App.GetSessionMessages(session.id, 0, 50)
+        const messageList = msgs || []
+        setActiveMessages(messageList)
+        
+        // Sync local messages state with stored messages
+        const restoredMessages: ChatMessage[] = messageList.map((m: any) => ({
+          id: m.id,
+          role: m.role as 'user' | 'assistant' | 'system',
+          content: m.content,
+          createdAt: new Date(m.timestamp).getTime(),
+          modelConfigId: m.modelId
+        }))
+        setMessages(restoredMessages)
+      }
+      
+      // Load draft if exists
+      const draft = loadDraft(session.id)
+      if (draft) setInput(draft)
+      
+      activeSessionRef.current = session.id
+    } catch (err) {
+      console.error('Failed to restore session state:', err)
+    }
+  }
 
   const loadSessions = async () => {
     try {
@@ -90,11 +139,24 @@ export const ChatPage: React.FC = () => {
         // Load messages for this session
         // @ts-ignore
         const msgs = await window.go.app.App.GetSessionMessages(sessionId, 0, 50)
-        setActiveMessages(msgs || [])
+        const messageList = msgs || []
+        setActiveMessages(messageList)
+        
+        // Sync local messages state
+        const restoredMessages: ChatMessage[] = messageList.map((m: any) => ({
+          id: m.id,
+          role: m.role as 'user' | 'assistant' | 'system',
+          content: m.content,
+          createdAt: new Date(m.timestamp).getTime(),
+          modelConfigId: m.modelId
+        }))
+        setMessages(restoredMessages)
         
         // Load draft if exists
         const draft = loadDraft(sessionId)
         if (draft) setInput(draft)
+        
+        activeSessionRef.current = sessionId
       }
     } catch (err) {
       console.error('Failed to select session:', err)

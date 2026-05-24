@@ -148,6 +148,11 @@ func NewApp() *App {
 		log.Printf("Failed to migrate config from FileDB: %v", err)
 	}
 
+	// Ensure config file exists before watching (creates default if missing)
+	if _, err := configFileRepo.Load(); err != nil {
+		log.Printf("Failed to load config file: %v", err)
+	}
+
 	// Start watching config file for external changes
 	if err := configFileRepo.Watch(func() {
 		log.Println("Config file changed externally. Prompting user to reload...")

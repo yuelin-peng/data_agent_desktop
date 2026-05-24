@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
@@ -210,7 +211,7 @@ func (de *DiscoveryEngine) sampleTables(ctx context.Context, db *sql.DB, dialect
 			var err error
 			sample, err = sampler.SampleTable(sampleCtx, db, tableName, colNames, &batchCfg)
 			if err != nil {
-				fmt.Printf("[Sampling] Row sampling failed for %s: %v, falling back to enum-only\n", tableName, err)
+				log.Printf("[Sampling] Row sampling failed for %s: %v, falling back to enum-only\n", tableName, err)
 				// Don't skip the table — still attach enum values below.
 			}
 
@@ -223,7 +224,7 @@ func (de *DiscoveryEngine) sampleTables(ctx context.Context, db *sql.DB, dialect
 						sample.Rows = append(sample.Rows, *row)
 						sample.RowCount++
 					} else if err != nil {
-						fmt.Printf("[Sampling] Backfill failed for %s.%s=%s: %v\n", tableName, m.ColumnName, m.Value, err)
+						log.Printf("[Sampling] Backfill failed for %s.%s=%s: %v\n", tableName, m.ColumnName, m.Value, err)
 					}
 				}
 			}
@@ -505,7 +506,7 @@ func (de *DiscoveryEngine) DiscoverWithContext(ctx context.Context, query string
 	}
 
 	// === FALLBACK: Keyword-based discovery ===
-	fmt.Printf("[Discovery] LLM discovery failed (%v), falling back to keyword-based discovery\n", err)
+	log.Printf("[Discovery] LLM discovery failed (%v), falling back to keyword-based discovery\n", err)
 	return de.discoverWithKeywords(query)
 }
 

@@ -1,0 +1,36 @@
+{
+  "version": "2024-05-23",
+  "endpoints": [
+    {
+      "base_url": "https://api.openai.com/v1",
+      "model_name": "gpt-4o-mini",
+      "classification": "paid",
+      "provider_name": "OpenAI",
+      "notes": "Low-cost tier available; legacy gpt-3.5-turbo deprecated"
+    },
+    {
+      "base_url": "https://api.groq.com/openai/v1",
+      "model_name": "llama-3.3-70b-versatile",
+      "classification": "free",
+      "provider_name": "Groq",
+      "notes": "Free tier with generous rate limits"
+    },
+    {
+      "base_url": "https://api.deepseek.com/v1",
+      "model_name": "deepseek-chat",
+      "classification": "free",
+      "provider_name": "DeepSeek",
+      "notes": "New users receive trial credits"
+    },
+    {
+      "base_url": "https://api.kimi.com/coding/v1",
+      "model_name": "k2p6",
+      "classification": "paid",
+      "provider_name": "Kimi",
+      "notes": "Requires recharge. Coding-specific endpoint. Use k2p6 for Kimi K2.6",
+      "headers": {
+        "User-Agent": "opencode/1.0"
+      }
+    }
+  ]
+}

@@ -147,11 +147,19 @@ func TestExecutor(t *testing.T) {
 func TestExecutor_InjectLimit(t *testing.T) {
 	e := NewExecutor()
 
-	// InjectLimit is currently a pass-through (TODO in source)
+	// InjectLimit adds LIMIT if not present
 	query := "SELECT * FROM users"
 	result := e.InjectLimit(query)
-	if result != query {
-		t.Errorf("InjectLimit should return query unchanged, got %q", result)
+	expected := "SELECT * FROM users LIMIT 10000"
+	if result != expected {
+		t.Errorf("InjectLimit(%q) = %q, want %q", query, result, expected)
+	}
+
+	// Already has LIMIT - should not modify
+	queryWithLimit := "SELECT * FROM users LIMIT 5"
+	result2 := e.InjectLimit(queryWithLimit)
+	if result2 != queryWithLimit {
+		t.Errorf("InjectLimit(%q) = %q, want unchanged", queryWithLimit, result2)
 	}
 }
 

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log"
 	"sync"
 
 	"github.com/dataagent/desktop/internal/model"
@@ -90,6 +91,31 @@ func (a *App) Text2SqlExecute(sessionID, connectionID, query string) error {
 	store := getOrCreateStore(sessionID)
 
 	cfg := text2sql.DefaultConfig()
+
+	// Use the user-selected model instead of the hardcoded default
+	activeModel, err := a.modelBindings.GetActiveModel()
+	if err == nil && activeModel != nil {
+		cfg.LLM.Provider = activeModel.Provider
+		cfg.LLM.Endpoint = activeModel.BaseURL
+		cfg.LLM.Model = activeModel.ModelIdentifier
+		if len(activeModel.CustomHeaders) > 0 {
+			cfg.LLM.CustomHeaders = activeModel.CustomHeaders
+		}
+		// Retrieve API key from keyring if the model requires auth
+		if activeModel.RequiresAuth {
+			config, _ := a.modelRepo.Get(activeModel.ID)
+			if config != nil && config.APIKeyKeyringID != "" {
+				apiKey, keyErr := a.keyring.Get(config.APIKeyKeyringID)
+				if keyErr == nil {
+					cfg.LLM.APIKey = apiKey
+				}
+			}
+		}
+		log.Printf("[Text2Sql] Using model: %s (%s) at %s\n", activeModel.Name, activeModel.ModelIdentifier, activeModel.BaseURL)
+	} else {
+		log.Printf("[Text2Sql] No active model selected, using default: %s\n", cfg.LLM.Model)
+	}
+
 	sm := text2sql.NewStreamManager()
 	pipeline := text2sql.NewPipeline(cfg, sm)
 

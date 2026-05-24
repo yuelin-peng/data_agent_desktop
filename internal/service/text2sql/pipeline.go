@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
@@ -58,12 +59,12 @@ func NewPipeline(cfg *Config, sm *StreamManager) *Pipeline {
 // Execute runs the full Text2SQL pipeline
 // Note: The caller must create the session stream BEFORE calling Execute
 func (p *Pipeline) Execute(ctx context.Context, sessionID string, db *sql.DB, dialect string, query string) {
-	fmt.Printf("[Pipeline] Execute started: session=%s dialect=%s query=%s\n", sessionID, dialect, query)
+	log.Printf("[Pipeline] Execute started: session=%s dialect=%s query=%s\n", sessionID, dialect, query)
 	startTime := time.Now()
 	// Session is created by the caller (e.g., Text2SqlExecute) so the event forwarder
 	// can subscribe before pipeline starts emitting events
 	defer func() {
-		fmt.Printf("[Pipeline] Execute finished: session=%s\n", sessionID)
+		log.Printf("[Pipeline] Execute finished: session=%s\n", sessionID)
 		p.streamManager.CloseSession(sessionID)
 	}()
 
@@ -71,7 +72,7 @@ func (p *Pipeline) Execute(ctx context.Context, sessionID string, db *sql.DB, di
 	p.auditLogger.LogPipelineStart(sessionID, query, dialect)
 
 	// Stage 1: Input validation
-	fmt.Printf("[Pipeline] Stage 1: Input validation\n")
+	log.Printf("[Pipeline] Stage 1: Input validation\n")
 	p.emitStatus(sessionID, "input", "Processing query...")
 
 	if len(query) == 0 || len(query) > 2048 {
@@ -88,41 +89,41 @@ func (p *Pipeline) Execute(ctx context.Context, sessionID string, db *sql.DB, di
 	}
 
 	// Stage 2: Discovery
-	fmt.Printf("[Pipeline] Stage 2: Discovery\n")
+	log.Printf("[Pipeline] Stage 2: Discovery\n")
 	p.emitStatus(sessionID, "discovery", "Analyzing database schema...")
 
 	// Build topology if needed
-	fmt.Printf("[Pipeline] Building topology...\n")
+	log.Printf("[Pipeline] Building topology...\n")
 	if err := p.discovery.BuildTopology(ctx, db, dialect); err != nil {
-		fmt.Printf("[Pipeline] BuildTopology failed: %v\n", err)
+		log.Printf("[Pipeline] BuildTopology failed: %v\n", err)
 		p.emitError(sessionID, 500, "Schema analysis failed", err.Error())
 		p.emitComplete(sessionID, "error", time.Since(startTime).Milliseconds())
 		p.auditLogger.LogPipelineComplete(sessionID, "error", time.Since(startTime).Milliseconds(), "")
 		return
 	}
-	fmt.Printf("[Pipeline] Topology built successfully\n")
+	log.Printf("[Pipeline] Topology built successfully\n")
 
-	fmt.Printf("[Pipeline] Running discovery...\n")
+	log.Printf("[Pipeline] Running discovery...\n")
 	p.emitStatus(sessionID, "discovery", "Using LLM to identify relevant tables...")
 	discoverResult, err := p.discovery.DiscoverWithContext(ctx, query)
 	if err != nil {
-		fmt.Printf("[Pipeline] Discover failed: %v\n", err)
+		log.Printf("[Pipeline] Discover failed: %v\n", err)
 		p.emitError(sessionID, 404, "No relevant tables found", err.Error())
 		p.emitComplete(sessionID, "error", time.Since(startTime).Milliseconds())
 		p.auditLogger.LogPipelineComplete(sessionID, "error", time.Since(startTime).Milliseconds(), "")
 		return
 	}
-	fmt.Printf("[Pipeline] Discovery found tables: %v\n", discoverResult.Tables)
+	log.Printf("[Pipeline] Discovery found tables: %v\n", discoverResult.Tables)
 
 	p.streamManager.EmitTablesWithDetails(sessionID, discoverResult.Tables, discoverResult.MatchScores, 0, "", false, true)
 
 	// Stage 3: Generation
-	fmt.Printf("[Pipeline] Stage 3: LLM Generation\n")
+	log.Printf("[Pipeline] Stage 3: LLM Generation\n")
 	p.emitStatus(sessionID, "generation", "Generating SQL...")
 
 	schemas := p.getSchemas(discoverResult.Tables)
 	dbInfo := p.getDatabaseInfo(ctx, db, dialect)
-	fmt.Printf("[Pipeline] Calling LLM.Generate with %d schemas...\n", len(schemas))
+	log.Printf("[Pipeline] Calling LLM.Generate with %d schemas...\n", len(schemas))
 
 	// Build prompt with sample data if available (T013, T018)
 	sampleContext := p.discovery.GetSampleContext(discoverResult.Tables)
@@ -144,13 +145,13 @@ func (p *Pipeline) Execute(ctx context.Context, sessionID string, db *sql.DB, di
 	}
 
 	if err != nil {
-		fmt.Printf("[Pipeline] LLM.Generate failed: %v\n", err)
+		log.Printf("[Pipeline] LLM.Generate failed: %v\n", err)
 		p.emitError(sessionID, 502, "SQL generation failed", err.Error())
 		p.emitComplete(sessionID, "error", time.Since(startTime).Milliseconds())
 		p.auditLogger.LogPipelineComplete(sessionID, "error", time.Since(startTime).Milliseconds(), "")
 		return
 	}
-	fmt.Printf("[Pipeline] Generated SQL: %s\n", generatedSql)
+	log.Printf("[Pipeline] Generated SQL: %s\n", generatedSql)
 
 	if strings.TrimSpace(generatedSql) == "" {
 		p.emitError(sessionID, 502, "SQL generation failed", "The AI model returned an empty response. Please check that Ollama is running and the model is properly loaded.")
@@ -162,7 +163,7 @@ func (p *Pipeline) Execute(ctx context.Context, sessionID string, db *sql.DB, di
 	p.streamManager.EmitSQL(sessionID, generatedSql, false)
 
 	// Stage 4: Security Audit
-	fmt.Printf("[Pipeline] Stage 4: Security Audit\n")
+	log.Printf("[Pipeline] Stage 4: Security Audit\n")
 	p.emitStatus(sessionID, "audit", "Running security audit...")
 
 	auditResult := p.security.Audit(generatedSql)
@@ -181,7 +182,7 @@ func (p *Pipeline) Execute(ctx context.Context, sessionID string, db *sql.DB, di
 	}
 
 	// Stage 5: Execution with self-correction
-	fmt.Printf("[Pipeline] Stage 5: Execution\n")
+	log.Printf("[Pipeline] Stage 5: Execution\n")
 	var result *events.ResultPayload
 	attempt := 0
 
@@ -224,7 +225,7 @@ func (p *Pipeline) Execute(ctx context.Context, sessionID string, db *sql.DB, di
 	}
 
 	// Stage 6: Result
-	fmt.Printf("[Pipeline] Stage 6: Emitting result\n")
+	log.Printf("[Pipeline] Stage 6: Emitting result\n")
 	p.streamManager.EmitResult(sessionID, *result)
 	p.emitComplete(sessionID, "success", time.Since(startTime).Milliseconds())
 	p.auditLogger.LogPipelineComplete(sessionID, "success", time.Since(startTime).Milliseconds(), generatedSql)

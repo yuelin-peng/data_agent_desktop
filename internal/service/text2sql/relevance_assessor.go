@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
@@ -331,7 +332,7 @@ func (ra *RelevanceAssessor) callLLMWithRetry(ctx context.Context, promptText st
 	for attempt := 0; attempt <= ra.config.MaxRetries; attempt++ {
 		if attempt > 0 {
 			backoff := time.Duration(attempt*ra.config.RetryBackoffMs) * time.Millisecond
-			fmt.Printf("[Relevance] Retry attempt %d/%d after %v backoff\n", attempt, ra.config.MaxRetries, backoff)
+			log.Printf("[Relevance] Retry attempt %d/%d after %v backoff\n", attempt, ra.config.MaxRetries, backoff)
 			time.Sleep(backoff)
 		}
 
@@ -364,7 +365,7 @@ func (ra *RelevanceAssessor) callLLMWithRetry(ctx context.Context, promptText st
 
 		// Success
 		if attempt > 0 {
-			fmt.Printf("[Relevance] LLM call succeeded after %d retry(s)\n", attempt)
+			log.Printf("[Relevance] LLM call succeeded after %d retry(s)\n", attempt)
 		}
 		return response, nil
 	}
@@ -379,7 +380,9 @@ func (ra *RelevanceAssessor) callLLMWithRetry(ctx context.Context, promptText st
 	return lastResponse, nil
 }
 
-// isRetryableError determines whether an error warrants a retry.
+// isRetryableError determines whether an LLM error should be retried.
+// Retries on: timeouts, network errors, 5xx server errors, 429 rate limits.
+// Does NOT retry on: 4xx client errors, context cancellation.
 func isRetryableError(err error) bool {
 	if err == nil {
 		return false
@@ -388,19 +391,39 @@ func isRetryableError(err error) bool {
 	if errors.Is(err, context.Canceled) {
 		return false
 	}
+	// Deadline exceeded IS retryable
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+
 	errStr := strings.ToLower(err.Error())
-	// Non-retryable: model not found, auth errors, bad requests
+
+	// Non-retryable: client errors (4xx except 429)
 	nonRetryable := []string{
-		"not found", "model", "authentication", "unauthorized", "forbidden",
-		"bad request", "invalid", "unsupported", "not available",
+		"status 400", "status 401", "status 403", "status 404",
+		"bad request", "unauthorized", "forbidden", "not found",
+		"invalid", "unsupported", "not available",
 	}
 	for _, phrase := range nonRetryable {
 		if strings.Contains(errStr, phrase) {
 			return false
 		}
 	}
-	// Everything else (timeout, connection reset, EOF, etc.) is retryable
-	return true
+
+	// Retryable: timeouts, network issues, 5xx, rate limits
+	retryable := []string{
+		"timeout", "deadline exceeded", "connection refused",
+		"connection reset", "eof", "no such host", "temporary",
+		"status 429", "status 5", "rate limit", "too many requests",
+	}
+	for _, phrase := range retryable {
+		if strings.Contains(errStr, phrase) {
+			return true
+		}
+	}
+
+	// Default: don't retry unknown errors to avoid infinite loops on unhandled cases
+	return false
 }
 
 // parsedResponse holds the fully parsed LLM response

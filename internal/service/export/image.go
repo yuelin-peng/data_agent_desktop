@@ -12,14 +12,14 @@ func NewImageExporter() *ImageExporter {
 	return &ImageExporter{}
 }
 
-// ExportAsPNG exports a chart as PNG (placeholder)
+// ExportAsPNG exports a chart as PNG.
+// Requires a canvas rendering library (e.g., chromedp, go-cairo) to be integrated.
 func (e *ImageExporter) ExportAsPNG(chartData interface{}, width, height int) (string, error) {
-	// In production, this would use a headless browser or canvas library
-	return "", fmt.Errorf("PNG export requires canvas rendering (not implemented)")
+	return "", fmt.Errorf("PNG export not available: install a canvas rendering library")
 }
 
-// ExportAsSVG exports a chart as SVG (placeholder)
+// ExportAsSVG exports a chart as SVG.
+// Requires an SVG generation library to be integrated.
 func (e *ImageExporter) ExportAsSVG(chartData interface{}) (string, error) {
-	// In production, this would generate SVG markup
-	return "", fmt.Errorf("SVG export requires SVG generation (not implemented)")
+	return "", fmt.Errorf("SVG export not available: install an SVG generation library")
 }

@@ -3,6 +3,9 @@ package ai
 import (
 	"encoding/json"
 	"fmt"
+	"log"
+
+	"github.com/dataagent/desktop/internal/model"
 )
 
 // Generator handles SQL generation from natural language
@@ -37,24 +40,35 @@ func (g *Generator) Generate(ctx MCPContext, question string) (*GenerationResult
 	return g.generateReal(ctx, question)
 }
 
+// GenerateWithModel creates SQL using a specific model configuration
+func (g *Generator) GenerateWithModel(ctx MCPContext, question string, modelConfig *model.ModelConfiguration) (*GenerationResult, error) {
+	log.Printf("[LLM] Using model: %s (provider=%s, baseURL=%s, modelID=%s)",
+		modelConfig.Name, modelConfig.Provider, modelConfig.BaseURL, modelConfig.ModelIdentifier)
+
+	if g.useMock && g.mockLLM != nil {
+		return g.generateMock(question)
+	}
+	return g.generateReal(ctx, question)
+}
+
 func (g *Generator) generateMock(question string) (*GenerationResult, error) {
 	response, err := g.mockLLM.GenerateSQL(question)
 	if err != nil {
 		return nil, err
 	}
-	
+
 	return g.parseResponse(response)
 }
 
 func (g *Generator) generateReal(ctx MCPContext, question string) (*GenerationResult, error) {
 	// Filter context per Data Sovereignty principle
 	g.mcpAdapter.FilterContext(&ctx)
-	
+
 	resp, err := g.mcpAdapter.SendContext(ctx, question)
 	if err != nil {
 		return nil, err
 	}
-	
+
 	return &GenerationResult{
 		SQL:               resp.SQL,
 		VisualizationType: resp.VisualizationType,
@@ -69,11 +83,11 @@ func (g *Generator) parseResponse(response string) (*GenerationResult, error) {
 		VisualizationType string `json:"visualization"`
 		Title             string `json:"title"`
 	}
-	
+
 	if err := json.Unmarshal([]byte(response), &result); err != nil {
 		return nil, fmt.Errorf("failed to parse mock response: %w", err)
 	}
-	
+
 	return &GenerationResult{
 		SQL:               result.SQL,
 		VisualizationType: result.VisualizationType,

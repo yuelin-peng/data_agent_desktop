@@ -568,6 +568,66 @@ export class LayoutItem {
 }
 
 /**
+ * LocalModelInfo represents a detected local model
+ */
+export class LocalModelInfo {
+    /**
+     * Creates a new LocalModelInfo instance.
+     * @param {Partial<LocalModelInfo>} [$$source = {}] - The source object to create the LocalModelInfo.
+     */
+    constructor($$source = {}) {
+        if (!("name" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["name"] = "";
+        }
+        if (!("provider" in $$source)) {
+            /**
+             * "ollama" | "generic"
+             * @member
+             * @type {string}
+             */
+            this["provider"] = "";
+        }
+        if (!("baseUrl" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["baseUrl"] = "";
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["size"] = undefined;
+        }
+        if (!("isRunning" in $$source)) {
+            /**
+             * @member
+             * @type {boolean}
+             */
+            this["isRunning"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new LocalModelInfo instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {LocalModelInfo}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new LocalModelInfo(/** @type {Partial<LocalModelInfo>} */($$parsedSource));
+    }
+}
+
+/**
  * Position represents widget position
  */
 export class Position {
@@ -794,6 +854,65 @@ export class QuerySessionSummaryDTO {
     static createFrom($$source = {}) {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         return new QuerySessionSummaryDTO(/** @type {Partial<QuerySessionSummaryDTO>} */($$parsedSource));
+    }
+}
+
+/**
+ * SwitchModelResult represents the result of switching models mid-conversation
+ */
+export class SwitchModelResult {
+    /**
+     * Creates a new SwitchModelResult instance.
+     * @param {Partial<SwitchModelResult>} [$$source = {}] - The source object to create the SwitchModelResult.
+     */
+    constructor($$source = {}) {
+        if (!("success" in $$source)) {
+            /**
+             * @member
+             * @type {boolean}
+             */
+            this["success"] = false;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["warning"] = undefined;
+        }
+        if (!("newModelId" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["newModelId"] = "";
+        }
+        if (!("contextTokens" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["contextTokens"] = 0;
+        }
+        if (!("maxTokens" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["maxTokens"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SwitchModelResult instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {SwitchModelResult}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new SwitchModelResult(/** @type {Partial<SwitchModelResult>} */($$parsedSource));
     }
 }
 

@@ -12,8 +12,8 @@ func NewPDFExporter() *PDFExporter {
 	return &PDFExporter{}
 }
 
-// ExportDashboard exports a dashboard as PDF (placeholder)
+// ExportDashboard exports a dashboard as PDF.
+// Requires a PDF generation library (e.g., gofpdf, unidoc) to be integrated.
 func (e *PDFExporter) ExportDashboard(dashboardData interface{}) (string, error) {
-	// In production, this would use a PDF generation library
-	return "", fmt.Errorf("PDF export requires PDF generation library (not implemented)")
+	return "", fmt.Errorf("PDF export not available: install a PDF generation library")
 }

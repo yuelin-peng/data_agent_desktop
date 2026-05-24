@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
@@ -149,7 +150,7 @@ func (s *TableSampler) SampleTable(ctx context.Context, db *sql.DB, tableName st
 			scanPtrs[i] = &scanArgs[i]
 		}
 		if err := rows.Scan(scanPtrs...); err != nil {
-			fmt.Printf("[Sampler] Scan error for %s, skipping row: %v\n", tableName, err)
+			log.Printf("[Sampler] Scan error for %s, skipping row: %v\n", tableName, err)
 			continue // skip problematic rows
 		}
 

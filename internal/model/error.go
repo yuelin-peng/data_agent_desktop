@@ -29,12 +29,45 @@ func (e *AppError) ToDTO() ErrorDTO {
 
 // Common error codes
 const (
-	ErrCodeBadRequest     = 400
-	ErrCodeUnauthorized   = 401
-	ErrCodeForbidden      = 403
-	ErrCodeNotFound       = 404
-	ErrCodeBadGateway     = 502
+	ErrCodeBadRequest         = 400
+	ErrCodeUnauthorized       = 401
+	ErrCodeForbidden          = 403
+	ErrCodeNotFound           = 404
+	ErrCodeBadGateway         = 502
 	ErrCodeServiceUnavailable = 503
+)
+
+// Model configuration error codes (4000-4099)
+const (
+	ErrCodeModelConfigInvalid   = 4000
+	ErrCodeModelConfigNotFound  = 4001
+	ErrCodeModelConfigDuplicate = 4002
+	ErrCodeModelEndpointInvalid = 4003
+)
+
+// API key error codes (4100-4199)
+const (
+	ErrCodeAPIKeyInvalid          = 4100
+	ErrCodeAPIKeyMissing          = 4101
+	ErrCodeAPIKeyValidationFailed = 4102
+)
+
+// Local model discovery error codes (4200-4299)
+const (
+	ErrCodeLocalModelDiscoveryFailed = 4200
+	ErrCodeLocalModelNotFound        = 4201
+)
+
+// Registry error codes (4300-4399)
+const (
+	ErrCodeRegistryLoadFailed = 4300
+	ErrCodeRegistryOutdated   = 4301
+)
+
+// Model switching error codes (4400-4499)
+const (
+	ErrCodeModelSwitchFailed     = 4400
+	ErrCodeContextWindowExceeded = 4401
 )
 
 // NewError creates a new AppError

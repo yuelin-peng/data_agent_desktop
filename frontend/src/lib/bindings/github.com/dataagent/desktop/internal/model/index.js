@@ -13,10 +13,12 @@ export {
     KnowledgeDocumentDTO,
     KnowledgeDocumentSummaryDTO,
     LayoutItem,
+    LocalModelInfo,
     Position,
     QueryRequestDTO,
     QueryResultDTO,
     QuerySessionSummaryDTO,
+    SwitchModelResult,
     SystemStatusDTO,
     WidgetDTO
 } from "./models.js";

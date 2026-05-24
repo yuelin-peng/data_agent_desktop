@@ -19,9 +19,9 @@ type LLMConfig struct {
 
 // DiscoveryConfig configures table discovery
 type DiscoveryConfig struct {
-	MaxCandidateTables   int     `yaml:"max_candidate_tables"`
-	FuzzyMatchThreshold  float64 `yaml:"fuzzy_match_threshold"`
-	ExpandForeignKeys    bool    `yaml:"expand_foreign_keys"`
+	MaxCandidateTables  int     `yaml:"max_candidate_tables"`
+	FuzzyMatchThreshold float64 `yaml:"fuzzy_match_threshold"`
+	ExpandForeignKeys   bool    `yaml:"expand_foreign_keys"`
 }
 
 // SecurityConfig configures security settings
@@ -60,7 +60,7 @@ func DefaultConfig() *Config {
 			MaxRows:           100,
 		},
 		Execution: ExecutionConfig{
-			TimeoutSeconds: 10,
+			TimeoutSeconds: 120,
 			MaxRetries:     3,
 		},
 	}

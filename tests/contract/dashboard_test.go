@@ -53,12 +53,11 @@ func TestDashboardBindingsContract(t *testing.T) {
 		},
 		Widgets: []model.WidgetDTO{
 			{
-				ID:             "widget-1",
-				QuerySessionID: "query-1",
-				WidgetType:     "kpi",
-				Title:          "Total Sales",
-				Config:         map[string]interface{}{"color": "blue"},
-				Position:       model.Position{X: 0, Y: 0, W: 6, H: 4},
+				ID:         "widget-1",
+				WidgetType: "kpi",
+				Title:      "Total Sales",
+				Config:     map[string]interface{}{"color": "blue"},
+				Position:   model.Position{X: 0, Y: 0, W: 6, H: 4},
 			},
 		},
 	}
@@ -72,12 +71,11 @@ func TestDashboardBindingsContract(t *testing.T) {
 
 	// Test DashboardAddWidget
 	widget := model.WidgetDTO{
-		ID:             "widget-2",
-		QuerySessionID: "query-2",
-		WidgetType:     "line",
-		Title:          "Sales Trend",
-		Config:         map[string]interface{}{"xAxis": "month"},
-		Position:       model.Position{X: 6, Y: 0, W: 6, H: 4},
+		ID:         "widget-2",
+		WidgetType: "line",
+		Title:      "Sales Trend",
+		Config:     map[string]interface{}{"xAxis": "month"},
+		Position:   model.Position{X: 6, Y: 0, W: 6, H: 4},
 	}
 	_, err = a.DashboardAddWidget("test-id", widget)
 	if err != nil {

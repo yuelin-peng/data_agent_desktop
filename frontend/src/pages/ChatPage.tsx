@@ -1,7 +1,6 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react'
-import { Send, Loader2, Database, Sparkles, MessageSquare, AlertCircle, CheckCircle, Table, Code, Settings } from 'lucide-react'
+import { Send, Loader2, Database, Sparkles, MessageSquare, AlertCircle, CheckCircle, Table, Code } from 'lucide-react'
 import * as App from '../lib/bindings'
-import { ModelSelector } from '../components/chat/ModelSelector'
 import { ModelConfigModal } from '../components/chat/ModelConfigModal'
 
 interface ChatMessage {
@@ -183,14 +182,14 @@ export const ChatPage: React.FC = () => {
 
   const renderProcessPanel = (steps: PipelineStep[], tables: string[], sql: string | undefined, error: string | null | undefined, isLive: boolean) => (
     <div className={`ml-12 ${isLive ? 'animate-in fade-in slide-in-from-bottom-2 duration-300' : 'mt-3'}`}>
-      <div className="bg-white rounded-xl border border-gray-200 shadow-sm p-4">
+      <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm p-4">
         <div className="flex items-center gap-2 mb-4">
           {isLive && isProcessing ? (
             <Loader2 size={16} className="animate-spin text-blue-500" />
           ) : (
             <CheckCircle size={16} className="text-green-500" />
           )}
-          <span className="text-sm font-medium text-gray-700">
+          <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
             {isLive && isProcessing ? 'Processing your query' : 'Query process'}
           </span>
         </div>
@@ -199,16 +198,16 @@ export const ChatPage: React.FC = () => {
           {steps.map((step, index) => (
             <div key={step.id} className="flex items-center gap-3">
               <div className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${
-                step.status === 'completed' ? 'bg-green-100 text-green-600' :
-                step.status === 'active' ? 'bg-blue-100 text-blue-600' :
-                step.status === 'error' ? 'bg-red-100 text-red-600' :
-                'bg-gray-100 text-gray-400'
+                step.status === 'completed' ? 'bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400' :
+                step.status === 'active' ? 'bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400' :
+                step.status === 'error' ? 'bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400' :
+                'bg-gray-100 dark:bg-gray-800 text-gray-400 dark:text-gray-500'
               }`}>
                 {step.status === 'completed' ? <CheckCircle size={14} /> : step.status === 'error' ? <AlertCircle size={14} /> : index + 1}
               </div>
               <div className="flex-1">
-                <div className={`text-sm ${step.status === 'active' ? 'font-medium text-gray-900' : 'text-gray-600'}`}>{step.label}</div>
-                {step.detail && <div className="text-xs text-gray-400">{step.detail}</div>}
+                <div className={`text-sm ${step.status === 'active' ? 'font-medium text-gray-900 dark:text-gray-100' : 'text-gray-600 dark:text-gray-400'}`}>{step.label}</div>
+                {step.detail && <div className="text-xs text-gray-400 dark:text-gray-500">{step.detail}</div>}
               </div>
               {step.status === 'active' && isLive && isProcessing && <Loader2 size={14} className="animate-spin text-blue-500" />}
             </div>
@@ -216,11 +215,11 @@ export const ChatPage: React.FC = () => {
         </div>
 
         {tables.length > 0 && (
-          <div className="mt-4 pt-4 border-t border-gray-100">
-            <div className="text-xs font-medium text-gray-500 mb-2">Discovered Tables</div>
+          <div className="mt-4 pt-4 border-t border-gray-100 dark:border-gray-800">
+            <div className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-2">Discovered Tables</div>
             <div className="flex flex-wrap gap-1.5">
               {tables.map(table => (
-                <span key={table} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 text-xs font-medium">
+                <span key={table} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-400 text-xs font-medium">
                   <Table size={12} />{table}
                 </span>
               ))}
@@ -229,17 +228,17 @@ export const ChatPage: React.FC = () => {
         )}
 
         {sql && (
-          <div className="mt-4 pt-4 border-t border-gray-100">
-            <div className="text-xs font-medium text-gray-500 mb-2">Generated SQL</div>
-            <div className="bg-gray-900 rounded-lg p-3 overflow-x-auto">
+          <div className="mt-4 pt-4 border-t border-gray-100 dark:border-gray-800">
+            <div className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-2">Generated SQL</div>
+            <div className="bg-gray-900 dark:bg-gray-950 rounded-lg p-3 overflow-x-auto border border-gray-800">
               <pre className="text-xs font-mono text-green-400">{sql}</pre>
             </div>
           </div>
         )}
 
         {error && (
-          <div className="mt-4 p-3 bg-red-50 rounded-lg border border-red-100">
-            <div className="flex items-center gap-2 text-red-700 text-sm"><AlertCircle size={16} /><span>{error}</span></div>
+          <div className="mt-4 p-3 bg-red-50 dark:bg-red-900/20 rounded-lg border border-red-100 dark:border-red-900/30">
+            <div className="flex items-center gap-2 text-red-700 dark:text-red-400 text-sm"><AlertCircle size={16} /><span>{error}</span></div>
           </div>
         )}
       </div>
@@ -313,34 +312,26 @@ export const ChatPage: React.FC = () => {
   }, [input, connectionId, isProcessing])
 
   return (
-    <div className="flex h-full flex-col bg-gray-50">
+    <div className="flex h-full flex-col bg-gray-50 dark:bg-gray-950">
       {/* Top Bar */}
-      <div className="sticky top-0 z-10 flex items-center gap-3 border-b border-gray-200 bg-white px-6 py-3 shadow-sm">
+      <div className="sticky top-0 z-10 flex items-center gap-3 border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 px-6 py-3 shadow-sm">
         <Database size={18} className="text-blue-500" />
         <select
           value={connectionId}
           onChange={e => setConnectionId(e.target.value)}
-          className="min-w-[180px] appearance-none border-none bg-transparent text-sm font-medium text-gray-700 focus:outline-none cursor-pointer"
+          className="min-w-[180px] appearance-none border-none bg-transparent text-sm font-medium text-gray-700 dark:text-gray-300 focus:outline-none cursor-pointer"
         >
           <option value="">Select database...</option>
           {connections.map(conn => (
             <option key={conn.id} value={conn.id}>{conn.name}</option>
           ))}
         </select>
-        <div className="h-6 w-px bg-gray-200 mx-2" />
-        <ModelSelector />
-        <button
-          onClick={() => setShowModelConfig(true)}
-          className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
-          title="Model Settings"
-        >
-          <Settings size={16} className="text-gray-500" />
-        </button>
+        <div className="h-6 w-px bg-gray-200 dark:bg-gray-700 mx-2" />
         <div className="flex-1" />
         {isProcessing && (
-          <div className="flex items-center gap-2 text-sm text-blue-600 bg-blue-50 px-3 py-1.5 rounded-full">
+          <div className="flex items-center gap-2 text-sm text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20 px-3 py-1.5 rounded-full">
             <Loader2 size={14} className="animate-spin" />
-            <span>Polling...</span>
+            <span>Processing...</span>
           </div>
         )}
       </div>
@@ -348,12 +339,12 @@ export const ChatPage: React.FC = () => {
       {/* Messages Area */}
       <div className="flex-1 overflow-y-auto px-6 py-6">
         {messages.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center text-gray-400">
-            <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-50">
-              <MessageSquare size={28} className="text-blue-300" />
+          <div className="flex h-full flex-col items-center justify-center text-gray-400 dark:text-gray-600">
+            <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-50 dark:bg-blue-900/20">
+              <MessageSquare size={28} className="text-blue-300 dark:text-blue-700" />
             </div>
-            <h2 className="mb-2 text-xl font-semibold text-gray-700">Ask your database a question</h2>
-            <p className="mb-8 max-w-sm text-center text-sm text-gray-400">
+            <h2 className="mb-2 text-xl font-semibold text-gray-700 dark:text-gray-300">Ask your database a question</h2>
+            <p className="mb-8 max-w-sm text-center text-sm text-gray-400 dark:text-gray-500">
               Select a database and ask questions in natural language.<br/>
               <span className="text-xs">Example: "How many users registered last month?"</span>
             </p>
@@ -363,36 +354,36 @@ export const ChatPage: React.FC = () => {
             {messages.map((message) => (
               <div key={message.id} className="animate-in fade-in slide-in-from-bottom-2 duration-300">
                 <div className={`flex gap-3 ${message.role === 'user' ? 'flex-row-reverse' : 'flex-row'}`}>
-                  <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
-                    message.role === 'user' ? 'bg-blue-600 shadow-sm' :
-                    message.role === 'system' ? 'bg-red-100' : 'bg-gray-100'
-                  }`}>
-                    {message.role === 'user' ? (
-                      <span className="text-white text-xs font-bold">You</span>
-                    ) : message.role === 'system' ? (
-                      <AlertCircle size={16} className="text-red-500" />
-                    ) : (
-                      <Sparkles size={16} className="text-blue-500" />
-                    )}
-                  </div>
-                  <div className="flex max-w-[80%] flex-col gap-1">
-                    <div className={`rounded-2xl px-5 py-3.5 ${
-                      message.role === 'user' ? 'bg-blue-600 text-white shadow-sm' :
-                      message.role === 'system' ? 'bg-red-50 text-red-800 shadow-sm border border-red-100' :
-                      'bg-white text-gray-800 shadow-sm border border-gray-100'
+                    <div className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                      message.role === 'user' ? 'bg-blue-600 shadow-sm' :
+                      message.role === 'system' ? 'bg-red-100 dark:bg-red-900/30' : 'bg-gray-100 dark:bg-gray-800'
                     }`}>
-                      <p className="text-[15px] leading-relaxed">{message.content}</p>
+                      {message.role === 'user' ? (
+                        <span className="text-white text-xs font-bold">You</span>
+                      ) : message.role === 'system' ? (
+                        <AlertCircle size={16} className="text-red-500 dark:text-red-400" />
+                      ) : (
+                        <Sparkles size={16} className="text-blue-500 dark:text-blue-400" />
+                      )}
                     </div>
-                    <span className={`px-1 text-[11px] text-gray-400 ${message.role === 'user' ? 'text-right' : ''}`}>
-                      {message.role === 'user' ? 'You' : message.role === 'system' ? 'Error' : 'Assistant'} · {new Date(message.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    </span>
-                  </div>
+                    <div className="flex max-w-[80%] flex-col gap-1">
+                      <div className={`rounded-2xl px-5 py-3.5 ${
+                        message.role === 'user' ? 'bg-blue-600 text-white shadow-sm' :
+                        message.role === 'system' ? 'bg-red-50 dark:bg-red-900/20 text-red-800 dark:text-red-300 shadow-sm border border-red-100 dark:border-red-900/30' :
+                        'bg-white dark:bg-gray-900 text-gray-800 dark:text-gray-200 shadow-sm border border-gray-100 dark:border-gray-800'
+                      }`}>
+                        <p className="text-[15px] leading-relaxed">{message.content}</p>
+                      </div>
+                      <span className={`px-1 text-[11px] text-gray-400 dark:text-gray-500 ${message.role === 'user' ? 'text-right' : ''}`}>
+                        {message.role === 'user' ? 'You' : message.role === 'system' ? 'Error' : 'Assistant'} · {new Date(message.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                    </div>
                 </div>
                 
                 {message.sql && (
                   <div className="ml-12 mt-3">
-                    <div className="bg-gray-900 rounded-xl overflow-hidden shadow-sm">
-                      <div className="flex items-center gap-2 px-4 py-2 bg-gray-800 border-b border-gray-700">
+                    <div className="bg-gray-900 dark:bg-gray-950 rounded-xl overflow-hidden shadow-sm border border-gray-800">
+                      <div className="flex items-center gap-2 px-4 py-2 bg-gray-800 dark:bg-gray-900 border-b border-gray-700 dark:border-gray-800">
                         <Code size={14} className="text-gray-400" />
                         <span className="text-xs font-medium text-gray-400">Generated SQL</span>
                       </div>
@@ -413,31 +404,31 @@ export const ChatPage: React.FC = () => {
 
                 {message.result && (
                   <div className="ml-12 mt-3">
-                    <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
-                      <div className="flex items-center gap-2 px-4 py-2 bg-gray-50 border-b border-gray-200">
-                        <Table size={14} className="text-gray-500" />
-                        <span className="text-xs font-medium text-gray-600">Results ({message.result.rows?.length || 0} rows)</span>
+                    <div className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden">
+                      <div className="flex items-center gap-2 px-4 py-2 bg-gray-50 dark:bg-gray-800/50 border-b border-gray-200 dark:border-gray-800">
+                        <Table size={14} className="text-gray-500 dark:text-gray-400" />
+                        <span className="text-xs font-medium text-gray-600 dark:text-gray-400">Results ({message.result.rows?.length || 0} rows)</span>
                         {message.result.execution_time_ms > 0 && (
-                          <span className="text-xs text-gray-400 ml-auto">{message.result.execution_time_ms}ms</span>
+                          <span className="text-xs text-gray-400 dark:text-gray-500 ml-auto">{message.result.execution_time_ms}ms</span>
                         )}
                       </div>
                       <div className="overflow-x-auto max-h-96 overflow-y-auto">
                         <table className="w-full text-sm">
-                          <thead className="bg-gray-50 sticky top-0">
+                          <thead className="bg-gray-50 dark:bg-gray-800/50 sticky top-0">
                             <tr>
                               {message.result.headers?.map((h: any) => (
-                                <th key={h.key} className="px-4 py-2.5 text-left text-xs font-semibold text-gray-600 uppercase tracking-wider border-b">
+                                <th key={h.key} className="px-4 py-2.5 text-left text-xs font-semibold text-gray-600 dark:text-gray-400 uppercase tracking-wider border-b border-gray-200 dark:border-gray-800">
                                   {h.display_name || h.key}
                                 </th>
                               ))}
                             </tr>
                           </thead>
-                          <tbody className="divide-y divide-gray-100">
+                          <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
                             {message.result.rows?.map((row: any, i: number) => (
-                              <tr key={i} className="hover:bg-gray-50 transition-colors">
+                              <tr key={i} className="hover:bg-gray-50 dark:hover:bg-gray-800/50 transition-colors">
                                 {message.result.headers?.map((h: any) => (
-                                  <td key={h.key} className="px-4 py-2.5 text-gray-700 whitespace-nowrap">
-                                    {row[h.key] !== null && row[h.key] !== undefined ? String(row[h.key]) : <span className="text-gray-300 italic">NULL</span>}
+                                  <td key={h.key} className="px-4 py-2.5 text-gray-700 dark:text-gray-300 whitespace-nowrap">
+                                    {row[h.key] !== null && row[h.key] !== undefined ? String(row[h.key]) : <span className="text-gray-300 dark:text-gray-600 italic">NULL</span>}
                                   </td>
                                 ))}
                               </tr>
@@ -446,7 +437,7 @@ export const ChatPage: React.FC = () => {
                         </table>
                       </div>
                       {message.result.has_more && (
-                        <div className="px-4 py-2 text-xs text-gray-400 bg-gray-50 border-t text-center">More results available</div>
+                        <div className="px-4 py-2 text-xs text-gray-400 dark:text-gray-500 bg-gray-50 dark:bg-gray-800/50 border-t text-center">More results available</div>
                       )}
                     </div>
                   </div>
@@ -463,7 +454,7 @@ export const ChatPage: React.FC = () => {
       </div>
 
       {/* Input Area */}
-      <div className="border-t border-gray-200 bg-white px-6 py-4">
+      <div className="border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 px-6 py-4">
         <form onSubmit={handleSubmit} className="mx-auto flex max-w-3xl gap-3">
           <div className="relative flex-1">
             <input
@@ -471,7 +462,7 @@ export const ChatPage: React.FC = () => {
               onChange={e => setInput(e.target.value)}
               placeholder={!connectionId ? 'Select a database connection first...' : 'Ask a question about your data...'}
               disabled={!connectionId || isProcessing}
-              className="h-12 w-full rounded-xl border border-gray-200 bg-gray-50 pl-5 pr-4 text-sm text-gray-800 placeholder:text-gray-400 transition-all focus:border-blue-400 focus:bg-white focus:shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-100 disabled:opacity-50"
+              className="h-12 w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 pl-5 pr-4 text-sm text-gray-800 dark:text-gray-200 placeholder:text-gray-400 dark:placeholder:text-gray-500 transition-all focus:border-blue-400 focus:bg-white dark:focus:bg-gray-800 focus:shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50 disabled:opacity-50"
             />
           </div>
           <button
@@ -482,7 +473,7 @@ export const ChatPage: React.FC = () => {
             {isProcessing ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
           </button>
         </form>
-        <p className="mt-2 text-center text-[11px] text-gray-400">
+        <p className="mt-2 text-center text-[11px] text-gray-400 dark:text-gray-500">
           {connectionId ? 'Press Enter to send · Queries are audited for safety' : 'Select a database connection to start querying'}
         </p>
       </div>

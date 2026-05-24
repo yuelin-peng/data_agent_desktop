@@ -22,7 +22,7 @@ const TitleBar: React.FC<TitleBarProps> = ({ title = 'DataAgent Desktop' }) => {
 
   return (
     <div
-      className="h-10 bg-gray-900 flex items-center justify-between select-none"
+      className="h-10 bg-gray-900 dark:bg-black flex items-center justify-between select-none"
       style={{ WebkitAppRegion: 'drag' } as React.CSSProperties}
     >
       {/* App icon + title */}
@@ -33,7 +33,7 @@ const TitleBar: React.FC<TitleBarProps> = ({ title = 'DataAgent Desktop' }) => {
           </svg>
         </div>
         <span className="text-sm font-medium text-gray-200">{title}</span>
-        <span className="text-xs text-gray-500 ml-2 px-2 py-0.5 bg-gray-800 rounded">v1.0.0</span>
+        <span className="text-xs text-gray-500 ml-2 px-2 py-0.5 bg-gray-800 dark:bg-gray-900 rounded">v1.0.0</span>
       </div>
 
       {/* Window controls */}
@@ -43,7 +43,7 @@ const TitleBar: React.FC<TitleBarProps> = ({ title = 'DataAgent Desktop' }) => {
       >
         <button
           onClick={handleMinimize}
-          className="w-12 h-full flex items-center justify-center text-gray-400 hover:bg-gray-700 hover:text-white transition-colors"
+          className="w-12 h-full flex items-center justify-center text-gray-400 hover:bg-gray-700 dark:hover:bg-gray-800 hover:text-white transition-colors"
           title="Minimize"
         >
           <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -52,7 +52,7 @@ const TitleBar: React.FC<TitleBarProps> = ({ title = 'DataAgent Desktop' }) => {
         </button>
         <button
           onClick={handleMaximize}
-          className="w-12 h-full flex items-center justify-center text-gray-400 hover:bg-gray-700 hover:text-white transition-colors"
+          className="w-12 h-full flex items-center justify-center text-gray-400 hover:bg-gray-700 dark:hover:bg-gray-800 hover:text-white transition-colors"
           title="Maximize"
         >
           <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">

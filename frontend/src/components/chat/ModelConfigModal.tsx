@@ -29,7 +29,6 @@ export const ModelConfigModal: React.FC<ModelConfigModalProps> = ({ isOpen, onCl
   if (!isOpen) return null
 
   const normalizeJSON = (raw: string): string => {
-    // Replace smart quotes with straight quotes
     return raw
       .replace(/[\u201C\u201D]/g, '"')
       .replace(/[\u2018\u2019]/g, "'")
@@ -136,49 +135,49 @@ export const ModelConfigModal: React.FC<ModelConfigModalProps> = ({ isOpen, onCl
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-      <div className="bg-white rounded-xl shadow-xl w-full max-w-lg max-h-[80vh] overflow-y-auto">
-        <div className="flex items-center justify-between p-4 border-b">
-          <h2 className="text-lg font-semibold">Model Management</h2>
-          <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded-lg">
+      <div className="bg-white dark:bg-gray-900 rounded-xl shadow-xl w-full max-w-lg max-h-[80vh] overflow-y-auto border border-gray-200 dark:border-gray-800">
+        <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-800">
+          <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100">Model Management</h2>
+          <button onClick={onClose} className="p-1 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg transition-colors text-gray-500 dark:text-gray-400">
             <X size={20} />
           </button>
         </div>
 
         <div className="p-4 space-y-4">
           {error && (
-            <div className="flex items-center gap-2 p-3 bg-red-50 text-red-700 rounded-lg text-sm">
+            <div className="flex items-center gap-2 p-3 bg-red-50 dark:bg-red-900/20 text-red-700 dark:text-red-400 rounded-lg text-sm border border-red-100 dark:border-red-900/30">
               <AlertCircle size={16} />
               {error}
             </div>
           )}
 
           {success && (
-            <div className="flex items-center gap-2 p-3 bg-green-50 text-green-700 rounded-lg text-sm">
+            <div className="flex items-center gap-2 p-3 bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400 rounded-lg text-sm border border-green-100 dark:border-green-900/30">
               <Check size={16} />
               {success}
             </div>
           )}
 
           <div className="space-y-2">
-            <h3 className="text-sm font-medium text-gray-700">Configured Models</h3>
+            <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300">Configured Models</h3>
             {configurations.map(config => (
-              <div key={config.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+              <div key={config.id} className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-800/50 rounded-lg">
                 <div>
-                  <div className="font-medium text-sm">{config.name}</div>
-                  <div className="text-xs text-gray-500">{config.baseUrl}</div>
+                  <div className="font-medium text-sm text-gray-900 dark:text-gray-100">{config.name}</div>
+                  <div className="text-xs text-gray-500 dark:text-gray-400">{config.baseUrl}</div>
                 </div>
                 <div className="flex items-center gap-2">
                   <span className={`text-xs px-2 py-1 rounded-full ${
-                    config.classification === 'free' ? 'bg-green-100 text-green-700' :
-                    config.classification === 'paid' ? 'bg-amber-100 text-amber-700' :
-                    'bg-blue-100 text-blue-700'
+                    config.classification === 'free' ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400' :
+                    config.classification === 'paid' ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400' :
+                    'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400'
                   }`}>
                     {config.classification}
                   </span>
                   {config.requiresAuth && (
                     <button
                       onClick={() => setSelectedModelId(config.id)}
-                      className="p-1 hover:bg-gray-200 rounded"
+                      className="p-1 hover:bg-gray-200 dark:hover:bg-gray-700 rounded transition-colors text-gray-600 dark:text-gray-400"
                       title="Set API Key"
                     >
                       <Key size={14} />
@@ -191,14 +190,14 @@ export const ModelConfigModal: React.FC<ModelConfigModalProps> = ({ isOpen, onCl
                           setEditingModelId(config.id)
                           setEditHeadersRaw(config.customHeaders ? JSON.stringify(config.customHeaders, null, 2) : '')
                         }}
-                        className="p-1 hover:bg-gray-200 rounded"
+                        className="p-1 hover:bg-gray-200 dark:hover:bg-gray-700 rounded transition-colors text-gray-600 dark:text-gray-400"
                         title="Edit Headers"
                       >
                         <Key size={14} />
                       </button>
                       <button
                         onClick={() => handleDelete(config.id)}
-                        className="p-1 hover:bg-red-100 text-red-500 rounded"
+                        className="p-1 hover:bg-red-100 dark:hover:bg-red-900/30 text-red-500 rounded transition-colors"
                       >
                         <Trash2 size={14} />
                       </button>
@@ -210,25 +209,25 @@ export const ModelConfigModal: React.FC<ModelConfigModalProps> = ({ isOpen, onCl
           </div>
 
           {selectedModelId && (
-            <div className="p-3 bg-blue-50 rounded-lg space-y-2">
-              <h4 className="text-sm font-medium">Set API Key</h4>
+            <div className="p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg space-y-2 border border-blue-100 dark:border-blue-900/30">
+              <h4 className="text-sm font-medium text-gray-900 dark:text-gray-100">Set API Key</h4>
               <input
                 type="password"
                 value={apiKey}
                 onChange={e => setApiKey(e.target.value)}
                 placeholder="Enter API key..."
-                className="w-full px-3 py-2 border rounded-lg text-sm"
+                className="w-full px-3 py-2 border border-gray-200 dark:border-gray-700 rounded-lg text-sm bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50"
               />
               <div className="flex gap-2">
                 <button
                   onClick={handleSetApiKey}
-                  className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700"
+                  className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 transition-colors"
                 >
                   Save Key
                 </button>
                 <button
                   onClick={() => { setSelectedModelId(''); setApiKey('') }}
-                  className="px-3 py-1.5 bg-gray-200 text-gray-700 rounded-lg text-sm hover:bg-gray-300"
+                  className="px-3 py-1.5 bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-gray-300 rounded-lg text-sm hover:bg-gray-300 dark:hover:bg-gray-700 transition-colors"
                 >
                   Cancel
                 </button>
@@ -237,25 +236,25 @@ export const ModelConfigModal: React.FC<ModelConfigModalProps> = ({ isOpen, onCl
           )}
 
           {editingModelId && (
-            <div className="p-3 bg-amber-50 rounded-lg space-y-2">
-              <h4 className="text-sm font-medium">Edit Custom Headers</h4>
+            <div className="p-3 bg-amber-50 dark:bg-amber-900/20 rounded-lg space-y-2 border border-amber-100 dark:border-amber-900/30">
+              <h4 className="text-sm font-medium text-gray-900 dark:text-gray-100">Edit Custom Headers</h4>
               <textarea
                 value={editHeadersRaw}
                 onChange={e => setEditHeadersRaw(e.target.value)}
                 placeholder='{"User-Agent": "opencode/1.0"}'
-                className="w-full px-3 py-2 border rounded-lg text-sm font-mono"
+                className="w-full px-3 py-2 border border-gray-200 dark:border-gray-700 rounded-lg text-sm font-mono bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-amber-100 dark:focus:ring-amber-900/50"
                 rows={3}
               />
               <div className="flex gap-2">
                 <button
                   onClick={() => handleUpdateHeaders(editingModelId)}
-                  className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700"
+                  className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 transition-colors"
                 >
                   Save Headers
                 </button>
                 <button
                   onClick={() => { setEditingModelId(''); setEditHeadersRaw('') }}
-                  className="px-3 py-1.5 bg-gray-200 text-gray-700 rounded-lg text-sm hover:bg-gray-300"
+                  className="px-3 py-1.5 bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-gray-300 rounded-lg text-sm hover:bg-gray-300 dark:hover:bg-gray-700 transition-colors"
                 >
                   Cancel
                 </button>
@@ -266,36 +265,36 @@ export const ModelConfigModal: React.FC<ModelConfigModalProps> = ({ isOpen, onCl
           {!isAdding ? (
             <button
               onClick={() => setIsAdding(true)}
-              className="flex items-center gap-2 px-4 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg text-sm font-medium"
+              className="flex items-center gap-2 px-4 py-2 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 transition-colors"
             >
               <Plus size={16} />
               Add Custom Model
             </button>
           ) : (
-            <div className="space-y-3 p-3 border rounded-lg">
-              <h4 className="text-sm font-medium">Add New Model</h4>
+            <div className="space-y-3 p-3 border border-gray-200 dark:border-gray-700 rounded-lg bg-gray-50 dark:bg-gray-800/30">
+              <h4 className="text-sm font-medium text-gray-900 dark:text-gray-100">Add New Model</h4>
               <input
                 value={newConfig.name}
                 onChange={e => setNewConfig({ ...newConfig, name: e.target.value })}
                 placeholder="Model name (e.g., My GPT-4)"
-                className="w-full px-3 py-2 border rounded-lg text-sm"
+                className="w-full px-3 py-2 border border-gray-200 dark:border-gray-700 rounded-lg text-sm bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50"
               />
               <input
                 value={newConfig.baseUrl}
                 onChange={e => setNewConfig({ ...newConfig, baseUrl: e.target.value })}
                 placeholder="Base URL (e.g., https://api.openai.com/v1)"
-                className="w-full px-3 py-2 border rounded-lg text-sm"
+                className="w-full px-3 py-2 border border-gray-200 dark:border-gray-700 rounded-lg text-sm bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50"
               />
               <input
                 value={newConfig.modelIdentifier}
                 onChange={e => setNewConfig({ ...newConfig, modelIdentifier: e.target.value })}
                 placeholder="Model ID (e.g., gpt-4)"
-                className="w-full px-3 py-2 border rounded-lg text-sm"
+                className="w-full px-3 py-2 border border-gray-200 dark:border-gray-700 rounded-lg text-sm bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50"
               />
               <select
                 value={newConfig.classification}
                 onChange={e => setNewConfig({ ...newConfig, classification: e.target.value as 'free' | 'paid' })}
-                className="w-full px-3 py-2 border rounded-lg text-sm"
+                className="w-full px-3 py-2 border border-gray-200 dark:border-gray-700 rounded-lg text-sm bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50"
               >
                 <option value="free">Free</option>
                 <option value="paid">Paid (requires API key)</option>
@@ -306,29 +305,29 @@ export const ModelConfigModal: React.FC<ModelConfigModalProps> = ({ isOpen, onCl
                   value={apiKey}
                   onChange={e => setApiKey(e.target.value)}
                   placeholder="API Key"
-                  className="w-full px-3 py-2 border rounded-lg text-sm"
+                  className="w-full px-3 py-2 border border-gray-200 dark:border-gray-700 rounded-lg text-sm bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50"
                 />
               )}
               <div>
-                <label className="block text-xs font-medium text-gray-600 mb-1">Custom HTTP Headers (optional JSON)</label>
+                <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Custom HTTP Headers (optional JSON)</label>
                 <textarea
                   value={customHeadersRaw}
                   onChange={e => setCustomHeadersRaw(e.target.value)}
                   placeholder='{"User-Agent": "opencode/1.0"}'
-                  className="w-full px-3 py-2 border rounded-lg text-sm font-mono"
+                  className="w-full px-3 py-2 border border-gray-200 dark:border-gray-700 rounded-lg text-sm font-mono bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50"
                   rows={3}
                 />
               </div>
               <div className="flex gap-2">
                 <button
                   onClick={handleAdd}
-                  className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700"
+                  className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 transition-colors"
                 >
                   Add Model
                 </button>
                 <button
                   onClick={() => { setIsAdding(false); setError(''); setCustomHeadersRaw('') }}
-                  className="px-3 py-1.5 bg-gray-200 text-gray-700 rounded-lg text-sm hover:bg-gray-300"
+                  className="px-3 py-1.5 bg-gray-200 dark:bg-gray-800 text-gray-700 dark:text-gray-300 rounded-lg text-sm hover:bg-gray-300 dark:hover:bg-gray-700 transition-colors"
                 >
                   Cancel
                 </button>

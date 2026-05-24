@@ -14,6 +14,10 @@ body {
   background: #f3f4f6;
 }
 
+.dark body {
+  background: #030712;
+}
+
 /* Native scrollbar styling */
 ::-webkit-scrollbar {
   width: 8px;
@@ -31,6 +35,14 @@ body {
 
 ::-webkit-scrollbar-thumb:hover {
   background: #a1a1a1;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: #4b5563;
+}
+
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: #6b7280;
 }
 
 /* Prevent text selection on UI chrome */

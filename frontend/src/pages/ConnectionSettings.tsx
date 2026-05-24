@@ -87,7 +87,7 @@ export default function ConnectionSettings() {
 
   return (
     <div className="p-6">
-      <h2 className="text-xl font-bold mb-4">Database Connections</h2>
+      <h2 className="text-xl font-bold mb-4 text-gray-900 dark:text-gray-100">Database Connections</h2>
       
       <form onSubmit={handleSubmit} className="mb-6 space-y-4">
         <div className="grid grid-cols-2 gap-4">
@@ -96,13 +96,13 @@ export default function ConnectionSettings() {
             placeholder="Connection Name"
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
-            className="border rounded px-3 py-2"
+            className="border border-gray-200 dark:border-gray-700 rounded-lg px-3 py-2 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50"
             required
           />
           <select
             value={form.dbType}
             onChange={(e) => setForm({ ...form, dbType: e.target.value })}
-            className="border rounded px-3 py-2"
+            className="border border-gray-200 dark:border-gray-700 rounded-lg px-3 py-2 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50"
           >
             <option value="mysql">MySQL</option>
             <option value="postgres">PostgreSQL</option>
@@ -114,21 +114,21 @@ export default function ConnectionSettings() {
             placeholder="Host / File Path"
             value={form.host}
             onChange={(e) => setForm({ ...form, host: e.target.value })}
-            className="border rounded px-3 py-2"
+            className="border border-gray-200 dark:border-gray-700 rounded-lg px-3 py-2 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50"
           />
           <input
             type="text"
             placeholder="Port"
             value={form.port}
             onChange={(e) => setForm({ ...form, port: e.target.value })}
-            className="border rounded px-3 py-2"
+            className="border border-gray-200 dark:border-gray-700 rounded-lg px-3 py-2 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50"
           />
           <input
             type="text"
             placeholder="Database Name"
             value={form.databaseName}
             onChange={(e) => setForm({ ...form, databaseName: e.target.value })}
-            className="border rounded px-3 py-2"
+            className="border border-gray-200 dark:border-gray-700 rounded-lg px-3 py-2 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50"
             required
           />
           <input
@@ -136,14 +136,14 @@ export default function ConnectionSettings() {
             placeholder="Username"
             value={form.username}
             onChange={(e) => setForm({ ...form, username: e.target.value })}
-            className="border rounded px-3 py-2"
+            className="border border-gray-200 dark:border-gray-700 rounded-lg px-3 py-2 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50"
           />
           <input
             type="password"
             placeholder="Password"
             value={form.password}
             onChange={(e) => setForm({ ...form, password: e.target.value })}
-            className="border rounded px-3 py-2"
+            className="border border-gray-200 dark:border-gray-700 rounded-lg px-3 py-2 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50"
           />
         </div>
         <div className="flex gap-2">
@@ -151,20 +151,20 @@ export default function ConnectionSettings() {
             type="button"
             onClick={handleTest}
             disabled={isLoading}
-            className="bg-gray-600 text-white px-4 py-2 rounded hover:bg-gray-700 disabled:opacity-50"
+            className="bg-gray-600 text-white px-4 py-2 rounded-lg hover:bg-gray-700 disabled:opacity-50 transition-colors"
           >
             Test Connection
           </button>
           <button
             type="submit"
             disabled={isLoading}
-            className="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 disabled:opacity-50"
+            className="bg-blue-600 text-white px-4 py-2 rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors"
           >
             Add Connection
           </button>
         </div>
         {testResult && (
-          <div className={`text-sm ${testResult.success ? 'text-green-600' : 'text-red-600'}`}>
+          <div className={`text-sm ${testResult.success ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
             {testResult.message}
           </div>
         )}
@@ -172,21 +172,21 @@ export default function ConnectionSettings() {
 
       <div className="space-y-2">
         {connections.map((conn) => (
-          <div key={conn.id} className="flex items-center justify-between border rounded p-3">
+          <div key={conn.id} className="flex items-center justify-between border border-gray-200 dark:border-gray-700 rounded-lg p-3 bg-white dark:bg-gray-900">
             <div>
-              <span className="font-medium">{conn.name}</span>
-              <span className="text-gray-500 text-sm ml-2">({conn.dbType})</span>
+              <span className="font-medium text-gray-900 dark:text-gray-100">{conn.name}</span>
+              <span className="text-gray-500 dark:text-gray-400 text-sm ml-2">({conn.dbType})</span>
             </div>
             <div className="space-x-2">
               <button
                 onClick={() => setActiveConnection(conn)}
-                className={`hover:underline ${activeConnection?.id === conn.id ? 'text-green-600 font-bold' : 'text-blue-600'}`}
+                className={`hover:underline transition-colors ${activeConnection?.id === conn.id ? 'text-green-600 dark:text-green-400 font-bold' : 'text-blue-600 dark:text-blue-400'}`}
               >
                 {activeConnection?.id === conn.id ? 'Active' : 'Connect'}
               </button>
               <button
                 onClick={() => handleDelete(conn.id)}
-                className="text-red-600 hover:underline"
+                className="text-red-600 dark:text-red-400 hover:underline transition-colors"
               >
                 Delete
               </button>

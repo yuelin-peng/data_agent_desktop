@@ -51,6 +51,7 @@ export const ChatPage: React.FC = () => {
 
   // Session store integration
   const { 
+    groups,
     setGroups, 
     setActiveSession, 
     activeSession, 
@@ -155,9 +156,52 @@ export const ChatPage: React.FC = () => {
     try {
       const list = await App.ConnectionList()
       setConnections(list.map((c: any) => ({ id: c.id, name: c.name })))
-      if (list.length > 0 && !connectionId) setConnectionId(list[0].id)
+      if (list.length > 0 && !connectionId) {
+        const firstConnId = list[0].id
+        setConnectionId(firstConnId)
+        // Initialize session for the first connection
+        await initializeSessionForConnection(firstConnId)
+      }
     } catch (err: any) {
       console.error('Failed to load connections:', err)
+    }
+  }
+
+  // Initialize session for a connection: use existing or create new
+  const initializeSessionForConnection = async (connId: string) => {
+    if (!connId) return
+    
+    // Check if there's already a session for this connection
+    const existingSession = getMostRecentSessionForConnection(connId)
+    
+    if (existingSession) {
+      // Use the most recent session
+      setActiveSession(existingSession)
+      try {
+        // @ts-ignore
+        if (window.go?.app?.App?.GetSessionMessages) {
+          // @ts-ignore
+          const msgs = await window.go.app.App.GetSessionMessages(existingSession.id, 0, 50)
+          setActiveMessages(msgs || [])
+        }
+      } catch (err) {
+        console.error('Failed to load session messages:', err)
+      }
+    } else {
+      // Create a new session for this connection
+      try {
+        // @ts-ignore
+        if (window.go?.app?.App?.CreateSession) {
+          // @ts-ignore
+          const session = await window.go.app.App.CreateSession(connId, 'New Session')
+          setActiveSession(session)
+          setMessages([])
+          setActiveMessages([])
+          await loadSessions()
+        }
+      } catch (err: any) {
+        console.error('Failed to create initial session:', err)
+      }
     }
   }
 
@@ -345,13 +389,61 @@ export const ChatPage: React.FC = () => {
     })
   }
 
+  // Get the most recent session for a connection
+  const getMostRecentSessionForConnection = useCallback((connId: string) => {
+    const group = groups.find(g => g.connectionId === connId)
+    if (group && group.sessions.length > 0) {
+      // Sessions are sorted by createdAt DESC, so first is most recent
+      return group.sessions[0]
+    }
+    return null
+  }, [groups])
+
+  // Handle connection switch: create session if none exists, else switch to most recent
+  const handleConnectionChange = useCallback(async (newConnectionId: string) => {
+    setConnectionId(newConnectionId)
+    
+    if (!newConnectionId) {
+      setActiveSession(null)
+      setMessages([])
+      setActiveMessages([])
+      return
+    }
+
+    // Check if there's an existing session for this connection
+    const existingSession = getMostRecentSessionForConnection(newConnectionId)
+    
+    if (existingSession) {
+      // Switch to the most recent session
+      await handleSelectSession(existingSession.id)
+    } else {
+      // No session exists for this connection - create one
+      try {
+        // @ts-ignore
+        if (window.go?.app?.App?.CreateSession) {
+          // @ts-ignore
+          const session = await window.go.app.App.CreateSession(newConnectionId, 'New Session')
+          setActiveSession(session)
+          setMessages([])
+          setActiveMessages([])
+          await loadSessions()
+        }
+      } catch (err: any) {
+        console.error('Failed to create session for connection:', err)
+      }
+    }
+  }, [groups, setActiveSession, setMessages, setActiveMessages, loadSessions, getMostRecentSessionForConnection, handleSelectSession])
+
   const handleSubmit = useCallback(async (e: React.FormEvent) => {
     e.preventDefault()
     if (!input.trim() || !connectionId || isProcessing) return
 
-    // Create or get session
+    // Create or get session for the current connection
     let sessionId = activeSession?.id
-    if (!sessionId) {
+    
+    // If no active session or active session belongs to a different connection,
+    // create a new session for the current connection
+    if (!sessionId || activeSession?.connectionId !== connectionId) {
       try {
         // @ts-ignore
         if (window.go?.app?.App?.CreateSession) {
@@ -452,7 +544,7 @@ export const ChatPage: React.FC = () => {
           <Database size={18} className="text-blue-500" />
           <select
             value={connectionId}
-            onChange={e => setConnectionId(e.target.value)}
+            onChange={e => handleConnectionChange(e.target.value)}
             className="min-w-[180px] appearance-none border-none bg-transparent text-sm font-medium text-gray-700 dark:text-gray-300 focus:outline-none cursor-pointer"
           >
             <option value="">Select database...</option>

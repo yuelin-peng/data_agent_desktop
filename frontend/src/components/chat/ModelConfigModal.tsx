@@ -28,18 +28,34 @@ export const ModelConfigModal: React.FC<ModelConfigModalProps> = ({ isOpen, onCl
 
   if (!isOpen) return null
 
+  const normalizeJSON = (raw: string): string => {
+    // Replace smart quotes with straight quotes
+    return raw
+      .replace(/[\u201C\u201D]/g, '"')
+      .replace(/[\u2018\u2019]/g, "'")
+  }
+
+  const parseHeaders = (raw: string): { ok: true; json: string } | { ok: false; error: string } => {
+    const trimmed = raw.trim()
+    if (!trimmed) return { ok: true, json: '{}' }
+
+    const normalized = normalizeJSON(trimmed)
+    try {
+      JSON.parse(normalized)
+      return { ok: true, json: normalized }
+    } catch (e: any) {
+      const msg = e.message || 'Invalid JSON'
+      return { ok: false, error: `Custom headers must be valid JSON: ${msg}` }
+    }
+  }
+
   const handleAdd = async () => {
     setError('')
     try {
-      let headersJSON = '{}'
-      if (customHeadersRaw.trim()) {
-        try {
-          JSON.parse(customHeadersRaw)
-          headersJSON = customHeadersRaw.trim()
-        } catch {
-          setError('Custom headers must be valid JSON')
-          return
-        }
+      const headersResult = parseHeaders(customHeadersRaw)
+      if (!headersResult.ok) {
+        setError(headersResult.error)
+        return
       }
 
       const config = await App.AddModelConfiguration(
@@ -49,7 +65,7 @@ export const ModelConfigModal: React.FC<ModelConfigModalProps> = ({ isOpen, onCl
         newConfig.modelIdentifier,
         newConfig.classification,
         4096,
-        headersJSON
+        headersResult.json
       )
 
       if (newConfig.classification === 'paid' && apiKey) {
@@ -70,15 +86,10 @@ export const ModelConfigModal: React.FC<ModelConfigModalProps> = ({ isOpen, onCl
   const handleUpdateHeaders = async (configId: string) => {
     setError('')
     try {
-      let headersJSON = '{}'
-      if (editHeadersRaw.trim()) {
-        try {
-          JSON.parse(editHeadersRaw)
-          headersJSON = editHeadersRaw.trim()
-        } catch {
-          setError('Custom headers must be valid JSON')
-          return
-        }
+      const headersResult = parseHeaders(editHeadersRaw)
+      if (!headersResult.ok) {
+        setError(headersResult.error)
+        return
       }
 
       const config = configurations.find(c => c.id === configId)
@@ -90,7 +101,7 @@ export const ModelConfigModal: React.FC<ModelConfigModalProps> = ({ isOpen, onCl
         config.baseUrl || '',
         config.modelIdentifier,
         config.contextWindow,
-        headersJSON
+        headersResult.json
       )
 
       setSuccess('Headers updated successfully')

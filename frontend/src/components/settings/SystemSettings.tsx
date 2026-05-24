@@ -1,10 +1,25 @@
 import React from 'react'
 import { useSettingsStore } from '../../stores/settingsStore'
+import { useSettingsBindings } from '../../hooks/useSettingsBindings'
 
 export const SystemSettings: React.FC = () => {
   const { config, updateSystem } = useSettingsStore()
+  const { saveSystem } = useSettingsBindings()
 
-  if (!config) return null
+  const system = config?.system || {
+    autoSaveInterval: 5,
+    startupBehavior: 'welcome',
+    defaultDataDirectory: '',
+    telemetryEnabled: false,
+  }
+
+  const handleChange = (updates: Partial<typeof system>) => {
+    updateSystem(updates)
+    const timeout = setTimeout(() => {
+      saveSystem({ ...system, ...updates })
+    }, 500)
+    return () => clearTimeout(timeout)
+  }
 
   return (
     <div className="space-y-6">
@@ -18,8 +33,8 @@ export const SystemSettings: React.FC = () => {
           type="number"
           min="1"
           max="60"
-          value={config.system.autoSaveInterval}
-          onChange={(e) => updateSystem({ autoSaveInterval: parseInt(e.target.value) })}
+          value={system.autoSaveInterval}
+          onChange={(e) => handleChange({ autoSaveInterval: parseInt(e.target.value) })}
           className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
         />
       </div>
@@ -29,8 +44,8 @@ export const SystemSettings: React.FC = () => {
           Startup Behavior
         </label>
         <select
-          value={config.system.startupBehavior}
-          onChange={(e) => updateSystem({ startupBehavior: e.target.value as any })}
+          value={system.startupBehavior}
+          onChange={(e) => handleChange({ startupBehavior: e.target.value as any })}
           className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
         >
           <option value="last_session">Restore Last Session</option>
@@ -45,8 +60,8 @@ export const SystemSettings: React.FC = () => {
         </label>
         <input
           type="text"
-          value={config.system.defaultDataDirectory}
-          onChange={(e) => updateSystem({ defaultDataDirectory: e.target.value })}
+          value={system.defaultDataDirectory}
+          onChange={(e) => handleChange({ defaultDataDirectory: e.target.value })}
           placeholder="Leave empty for default"
           className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
         />
@@ -56,8 +71,8 @@ export const SystemSettings: React.FC = () => {
         <input
           type="checkbox"
           id="telemetry"
-          checked={config.system.telemetryEnabled}
-          onChange={(e) => updateSystem({ telemetryEnabled: e.target.checked })}
+          checked={system.telemetryEnabled}
+          onChange={(e) => handleChange({ telemetryEnabled: e.target.checked })}
           className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
         />
         <label htmlFor="telemetry" className="ml-2 text-sm text-gray-700">

@@ -5,13 +5,18 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
+	"strings"
 	"time"
+
+	"github.com/google/uuid"
 )
 
 // Client provides a universal OpenAI-compatible LLM client
 type Client struct {
 	httpClient *http.Client
+	sessionID  string
 }
 
 // ChatMessage represents a message in the OpenAI chat format
@@ -45,7 +50,50 @@ func NewClient() *Client {
 		httpClient: &http.Client{
 			Timeout: 60 * time.Second,
 		},
+		sessionID: "ses_" + uuid.New().String(),
 	}
+}
+
+// setOpencodeHeaders adds standard OpenCode headers to every request
+func (c *Client) setOpencodeHeaders(req *http.Request) {
+	req.Header.Set("x-opencode-client", "cli")
+	req.Header.Set("x-opencode-project", "global")
+	req.Header.Set("x-opencode-request", "msg_"+uuid.New().String())
+	req.Header.Set("x-opencode-session", c.sessionID)
+	req.Header.Set("User-Agent", "opencode/1.15.5 ai-sdk/provider-utils/4.0.23 runtime/bun/1.3.14")
+}
+
+// logRequest prints the HTTP request details including headers and body
+func (c *Client) logRequest(req *http.Request) {
+	var sb strings.Builder
+	sb.WriteString("\n=== LLM Request ===\n")
+	sb.WriteString(fmt.Sprintf("%s %s\n", req.Method, req.URL.String()))
+	sb.WriteString("Headers:\n")
+	for name, values := range req.Header {
+		for _, value := range values {
+			if strings.EqualFold(name, "Authorization") {
+				sb.WriteString(fmt.Sprintf("  %s: Bearer ***\n", name))
+			} else {
+				sb.WriteString(fmt.Sprintf("  %s: %s\n", name, value))
+			}
+		}
+	}
+	if req.Body != nil {
+		bodyBytes, _ := io.ReadAll(req.Body)
+		req.Body = io.NopCloser(bytes.NewBuffer(bodyBytes))
+		if len(bodyBytes) > 0 {
+			var prettyJSON bytes.Buffer
+			if err := json.Indent(&prettyJSON, bodyBytes, "", "  "); err == nil {
+				sb.WriteString("Body:\n")
+				sb.WriteString(prettyJSON.String())
+				sb.WriteString("\n")
+			} else {
+				sb.WriteString(fmt.Sprintf("Body: %s\n", string(bodyBytes)))
+			}
+		}
+	}
+	sb.WriteString("===================\n")
+	log.Print(sb.String())
 }
 
 // SendChat sends a chat completion request to the specified endpoint
@@ -72,9 +120,11 @@ func (c *Client) SendChat(baseURL, modelIdentifier, apiKey string, messages []Ch
 	if apiKey != "" {
 		req.Header.Set("Authorization", "Bearer "+apiKey)
 	}
+	c.setOpencodeHeaders(req)
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
+	c.logRequest(req)
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
@@ -111,9 +161,11 @@ func (c *Client) TestEndpoint(baseURL string, headers map[string]string) error {
 	if err != nil {
 		return fmt.Errorf("invalid base URL: %w", err)
 	}
+	c.setOpencodeHeaders(req)
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
+	c.logRequest(req)
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
@@ -137,9 +189,11 @@ func (c *Client) TestEndpointWithAuth(baseURL, apiKey string, headers map[string
 	}
 
 	req.Header.Set("Authorization", "Bearer "+apiKey)
+	c.setOpencodeHeaders(req)
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
+	c.logRequest(req)
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {

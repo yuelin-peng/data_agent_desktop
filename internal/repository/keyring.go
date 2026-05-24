@@ -71,7 +71,10 @@ func (k *KeyringService) Delete(key string) error {
 
 	delete(k.cache, key)
 	filePath := filepath.Join(k.dataDir, key+".enc")
-	return os.Remove(filePath)
+	if err := os.Remove(filePath); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
 }
 
 // IsAvailable always returns true for file-based storage

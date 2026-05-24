@@ -1,10 +1,25 @@
 import React from 'react'
 import { useSettingsStore } from '../../stores/settingsStore'
+import { useSettingsBindings } from '../../hooks/useSettingsBindings'
 
 export const ThemeSettings: React.FC = () => {
   const { config, updateTheme } = useSettingsStore()
+  const { saveTheme } = useSettingsBindings()
 
-  if (!config) return null
+  const theme = config?.theme || {
+    colorScheme: 'system',
+    fontSize: 'medium',
+    density: 'comfortable',
+    accentColor: '#3b82f6',
+  }
+
+  const handleChange = (updates: Partial<typeof theme>) => {
+    updateTheme(updates)
+    const timeout = setTimeout(() => {
+      saveTheme({ ...theme, ...updates })
+    }, 500)
+    return () => clearTimeout(timeout)
+  }
 
   return (
     <div className="space-y-6">
@@ -15,8 +30,8 @@ export const ThemeSettings: React.FC = () => {
           Color Scheme
         </label>
         <select
-          value={config.theme.colorScheme}
-          onChange={(e) => updateTheme({ colorScheme: e.target.value as any })}
+          value={theme.colorScheme}
+          onChange={(e) => handleChange({ colorScheme: e.target.value as any })}
           className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
         >
           <option value="light">Light</option>
@@ -30,8 +45,8 @@ export const ThemeSettings: React.FC = () => {
           Font Size
         </label>
         <select
-          value={config.theme.fontSize}
-          onChange={(e) => updateTheme({ fontSize: e.target.value as any })}
+          value={theme.fontSize}
+          onChange={(e) => handleChange({ fontSize: e.target.value as any })}
           className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
         >
           <option value="small">Small</option>
@@ -45,8 +60,8 @@ export const ThemeSettings: React.FC = () => {
           Density
         </label>
         <select
-          value={config.theme.density}
-          onChange={(e) => updateTheme({ density: e.target.value as any })}
+          value={theme.density}
+          onChange={(e) => handleChange({ density: e.target.value as any })}
           className="w-full px-3 py-2 border border-gray-300 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
         >
           <option value="compact">Compact</option>
@@ -60,8 +75,8 @@ export const ThemeSettings: React.FC = () => {
         </label>
         <input
           type="color"
-          value={config.theme.accentColor}
-          onChange={(e) => updateTheme({ accentColor: e.target.value })}
+          value={theme.accentColor}
+          onChange={(e) => handleChange({ accentColor: e.target.value })}
           className="w-full h-10 border border-gray-300 rounded cursor-pointer"
         />
       </div>

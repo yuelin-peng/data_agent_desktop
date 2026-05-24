@@ -107,6 +107,7 @@ export const useModelStore = create<ModelStore>((set, get) => ({
       await get().loadConfigurations()
     } catch (err: any) {
       set({ error: err.message })
+      throw err
     }
   },
 }))

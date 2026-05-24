@@ -3,12 +3,16 @@ import { ThemeSettings } from './ThemeSettings'
 import { LLMSettings } from './LLMSettings'
 import { SystemSettings } from './SystemSettings'
 import ConnectionSettings from '../../pages/ConnectionSettings'
+import { useSettingsBindings } from '../../hooks/useSettingsBindings'
 
 export const SettingsPanel: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'theme' | 'llm' | 'system' | 'connections'>('theme')
   const [showExportWarning, setShowExportWarning] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
   const [exportResult, setExportResult] = useState<{ success: boolean; message: string } | null>(null)
+
+  // Load settings from backend on mount
+  useSettingsBindings()
 
   const tabs = [
     { id: 'theme' as const, label: 'Theme', component: ThemeSettings },

@@ -173,19 +173,27 @@ func (b *AppModelBindings) UpdateModelConfiguration(id, name, baseUrl, modelIden
 
 // DeleteModelConfiguration removes a configuration and its API key
 func (b *AppModelBindings) DeleteModelConfiguration(id string) error {
+	log.Printf("[DEBUG] DeleteModelConfiguration called with id=%s", id)
 	config, err := b.modelRepo.Get(id)
 	if err != nil {
+		log.Printf("[DEBUG] modelRepo.Get failed: %v", err)
 		return err
 	}
+	log.Printf("[DEBUG] found config: ID=%s, Name=%s, APIKeyKeyringID=%s", config.ID, config.Name, config.APIKeyKeyringID)
 
 	// Delete associated API key if exists
 	if config.APIKeyKeyringID != "" {
-		b.keyring.Delete(config.APIKeyKeyringID)
+		if err := b.keyring.Delete(config.APIKeyKeyringID); err != nil {
+			log.Printf("[DEBUG] keyring.Delete failed: %v", err)
+			// Don't fail deletion if key cleanup fails
+		}
 	}
 
 	if err := b.modelRepo.Delete(id); err != nil {
+		log.Printf("[DEBUG] modelRepo.Delete failed: %v", err)
 		return err
 	}
+	log.Printf("[DEBUG] DeleteModelConfiguration succeeded")
 
 	return nil
 }

@@ -139,13 +139,19 @@ func (a *App) discoverLocalModelsOnStartup() {
 	}
 }
 
-// initializePreconfiguredModels creates ModelConfiguration entries from registry
+// initializePreconfiguredModels syncs ModelConfiguration entries with the registry.
+// It adds new free endpoints, updates existing ones, and removes stale pre-configured models.
 func (a *App) initializePreconfiguredModels(registryLoader *llm.RegistryLoader) {
 	entries := registryLoader.GetEntries()
+
+	// Build a set of valid registry keys for cleanup
+	registryKeys := make(map[string]bool)
 	for _, entry := range entries {
 		if entry.Classification != "free" {
 			continue
 		}
+		key := entry.BaseURL + "|" + entry.ModelIdentifier
+		registryKeys[key] = true
 
 		config := &model.ModelConfiguration{
 			Name:            entry.ProviderName + " " + entry.ModelIdentifier,
@@ -168,11 +174,25 @@ func (a *App) initializePreconfiguredModels(registryLoader *llm.RegistryLoader) 
 		for _, e := range existing {
 			if e.BaseURL == config.BaseURL && e.ModelIdentifier == config.ModelIdentifier {
 				found = true
+				// Update headers if they changed in the registry
+				if e.CustomHeaders != config.CustomHeaders {
+					e.CustomHeaders = config.CustomHeaders
+					a.modelRepo.Save(e)
+				}
 				break
 			}
 		}
 		if !found {
 			a.modelRepo.Save(config)
+		}
+	}
+
+	// Remove stale pre-configured models that no longer exist in the registry
+	existing, _ := a.modelRepo.ListPreconfigured()
+	for _, e := range existing {
+		key := e.BaseURL + "|" + e.ModelIdentifier
+		if !registryKeys[key] {
+			a.modelRepo.Delete(e.ID)
 		}
 	}
 }

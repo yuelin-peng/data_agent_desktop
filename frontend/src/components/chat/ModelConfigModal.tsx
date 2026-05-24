@@ -18,8 +18,11 @@ export const ModelConfigModal: React.FC<ModelConfigModalProps> = ({ isOpen, onCl
     classification: 'free' as 'free' | 'paid',
     customHeaders: {} as Record<string, string>,
   })
+  const [customHeadersRaw, setCustomHeadersRaw] = useState('')
   const [apiKey, setApiKey] = useState('')
   const [selectedModelId, setSelectedModelId] = useState('')
+  const [editingModelId, setEditingModelId] = useState('')
+  const [editHeadersRaw, setEditHeadersRaw] = useState('')
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
 
@@ -28,6 +31,17 @@ export const ModelConfigModal: React.FC<ModelConfigModalProps> = ({ isOpen, onCl
   const handleAdd = async () => {
     setError('')
     try {
+      let headersJSON = '{}'
+      if (customHeadersRaw.trim()) {
+        try {
+          JSON.parse(customHeadersRaw)
+          headersJSON = customHeadersRaw.trim()
+        } catch {
+          setError('Custom headers must be valid JSON')
+          return
+        }
+      }
+
       const config = await App.AddModelConfiguration(
         newConfig.name,
         'remote',
@@ -35,7 +49,7 @@ export const ModelConfigModal: React.FC<ModelConfigModalProps> = ({ isOpen, onCl
         newConfig.modelIdentifier,
         newConfig.classification,
         4096,
-        newConfig.customHeaders ? JSON.stringify(newConfig.customHeaders) : '{}'
+        headersJSON
       )
 
       if (newConfig.classification === 'paid' && apiKey) {
@@ -45,10 +59,46 @@ export const ModelConfigModal: React.FC<ModelConfigModalProps> = ({ isOpen, onCl
       setSuccess('Model added successfully')
       setIsAdding(false)
       setNewConfig({ name: '', baseUrl: '', modelIdentifier: '', classification: 'free', customHeaders: {} })
+      setCustomHeadersRaw('')
       setApiKey('')
       loadConfigurations()
     } catch (err: any) {
       setError(err.message || 'Failed to add model')
+    }
+  }
+
+  const handleUpdateHeaders = async (configId: string) => {
+    setError('')
+    try {
+      let headersJSON = '{}'
+      if (editHeadersRaw.trim()) {
+        try {
+          JSON.parse(editHeadersRaw)
+          headersJSON = editHeadersRaw.trim()
+        } catch {
+          setError('Custom headers must be valid JSON')
+          return
+        }
+      }
+
+      const config = configurations.find(c => c.id === configId)
+      if (!config) return
+
+      await App.UpdateModelConfiguration(
+        configId,
+        config.name,
+        config.baseUrl || '',
+        config.modelIdentifier,
+        config.contextWindow,
+        headersJSON
+      )
+
+      setSuccess('Headers updated successfully')
+      setEditingModelId('')
+      setEditHeadersRaw('')
+      loadConfigurations()
+    } catch (err: any) {
+      setError(err.message || 'Failed to update headers')
     }
   }
 
@@ -124,12 +174,24 @@ export const ModelConfigModal: React.FC<ModelConfigModalProps> = ({ isOpen, onCl
                     </button>
                   )}
                   {!config.isPreconfigured && (
-                    <button
-                      onClick={() => handleDelete(config.id)}
-                      className="p-1 hover:bg-red-100 text-red-500 rounded"
-                    >
-                      <Trash2 size={14} />
-                    </button>
+                    <>
+                      <button
+                        onClick={() => {
+                          setEditingModelId(config.id)
+                          setEditHeadersRaw(config.customHeaders ? JSON.stringify(config.customHeaders, null, 2) : '')
+                        }}
+                        className="p-1 hover:bg-gray-200 rounded"
+                        title="Edit Headers"
+                      >
+                        <Key size={14} />
+                      </button>
+                      <button
+                        onClick={() => handleDelete(config.id)}
+                        className="p-1 hover:bg-red-100 text-red-500 rounded"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </>
                   )}
                 </div>
               </div>
@@ -155,6 +217,33 @@ export const ModelConfigModal: React.FC<ModelConfigModalProps> = ({ isOpen, onCl
                 </button>
                 <button
                   onClick={() => { setSelectedModelId(''); setApiKey('') }}
+                  className="px-3 py-1.5 bg-gray-200 text-gray-700 rounded-lg text-sm hover:bg-gray-300"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          )}
+
+          {editingModelId && (
+            <div className="p-3 bg-amber-50 rounded-lg space-y-2">
+              <h4 className="text-sm font-medium">Edit Custom Headers</h4>
+              <textarea
+                value={editHeadersRaw}
+                onChange={e => setEditHeadersRaw(e.target.value)}
+                placeholder='{"User-Agent": "opencode/1.0"}'
+                className="w-full px-3 py-2 border rounded-lg text-sm font-mono"
+                rows={3}
+              />
+              <div className="flex gap-2">
+                <button
+                  onClick={() => handleUpdateHeaders(editingModelId)}
+                  className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700"
+                >
+                  Save Headers
+                </button>
+                <button
+                  onClick={() => { setEditingModelId(''); setEditHeadersRaw('') }}
                   className="px-3 py-1.5 bg-gray-200 text-gray-700 rounded-lg text-sm hover:bg-gray-300"
                 >
                   Cancel
@@ -209,21 +298,16 @@ export const ModelConfigModal: React.FC<ModelConfigModalProps> = ({ isOpen, onCl
                   className="w-full px-3 py-2 border rounded-lg text-sm"
                 />
               )}
-              <textarea
-                value={Object.keys(newConfig.customHeaders).length > 0 ? JSON.stringify(newConfig.customHeaders, null, 2) : ''}
-                onChange={e => {
-                  try {
-                    const headers = e.target.value ? JSON.parse(e.target.value) : {}
-                    setNewConfig({ ...newConfig, customHeaders: headers })
-                  } catch {
-                    // Allow invalid JSON while typing
-                    setNewConfig({ ...newConfig, customHeaders: {} })
-                  }
-                }}
-                placeholder='Custom HTTP Headers (JSON)&#10;e.g. {\"User-Agent\": \"opencode/1.0\"}'
-                className="w-full px-3 py-2 border rounded-lg text-sm font-mono"
-                rows={3}
-              />
+              <div>
+                <label className="block text-xs font-medium text-gray-600 mb-1">Custom HTTP Headers (optional JSON)</label>
+                <textarea
+                  value={customHeadersRaw}
+                  onChange={e => setCustomHeadersRaw(e.target.value)}
+                  placeholder='{"User-Agent": "opencode/1.0"}'
+                  className="w-full px-3 py-2 border rounded-lg text-sm font-mono"
+                  rows={3}
+                />
+              </div>
               <div className="flex gap-2">
                 <button
                   onClick={handleAdd}
@@ -232,7 +316,7 @@ export const ModelConfigModal: React.FC<ModelConfigModalProps> = ({ isOpen, onCl
                   Add Model
                 </button>
                 <button
-                  onClick={() => { setIsAdding(false); setError('') }}
+                  onClick={() => { setIsAdding(false); setError(''); setCustomHeadersRaw('') }}
                   className="px-3 py-1.5 bg-gray-200 text-gray-700 rounded-lg text-sm hover:bg-gray-300"
                 >
                   Cancel

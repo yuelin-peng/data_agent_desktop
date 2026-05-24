@@ -12,6 +12,7 @@ export interface ModelConfiguration {
   isPreconfigured: boolean
   isEnabled: boolean
   requiresAuth: boolean
+  customHeaders?: Record<string, string>
 }
 
 export interface LocalModelInfo {

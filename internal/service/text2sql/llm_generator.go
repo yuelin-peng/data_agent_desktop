@@ -104,7 +104,7 @@ func (lg *LLMGenerator) GenerateRawFromPrompt(ctx context.Context, promptText st
 }
 
 // generateFromPrompt is the internal implementation for all generation methods
-// It includes retry logic with exponential backoff for timeout errors.
+// It includes retry logic with exponential backoff for transient errors.
 func (lg *LLMGenerator) generateFromPrompt(ctx context.Context, promptText string) (string, error) {
 	maxRetries := lg.cfg.Execution.MaxRetries
 	if maxRetries <= 0 {
@@ -140,15 +140,14 @@ func (lg *LLMGenerator) generateFromPrompt(ctx context.Context, promptText strin
 
 		lastErr = err
 
-		// Only retry on timeout / context deadline exceeded
-		if ctx.Err() != context.DeadlineExceeded {
-			// Non-timeout error, fail immediately
+		if !isRetryableError(err) {
+			// Non-retryable error, fail immediately
 			return "", fmt.Errorf("LLM generation failed: %w", err)
 		}
 
 		if attempt < maxRetries {
 			backoff := time.Duration(1<<attempt) * time.Second // 1s, 2s, 4s, ...
-			log.Printf("[LLM] Generation timeout (attempt %d/%d), retrying in %v...\n", attempt+1, maxRetries, backoff)
+			log.Printf("[LLM] Retryable error on attempt %d/%d (%v), retrying in %v...\n", attempt+1, maxRetries, err, backoff)
 			if lg.onRetry != nil {
 				lg.onRetry(attempt+1, maxRetries, backoff)
 			}
@@ -161,11 +160,11 @@ func (lg *LLMGenerator) generateFromPrompt(ctx context.Context, promptText strin
 		}
 	}
 
-	return "", fmt.Errorf("LLM generation timed out after %d attempt(s) with exponential backoff: %w", maxRetries+1, lastErr)
+	return "", fmt.Errorf("LLM generation failed after %d attempt(s): %w", maxRetries+1, lastErr)
 }
 
 func (lg *LLMGenerator) generateWithOllama(ctx context.Context, promptText string) (string, error) {
-	genCtx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	genCtx, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
 
 	completion, err := llms.GenerateFromSinglePrompt(genCtx, lg.llm, promptText,

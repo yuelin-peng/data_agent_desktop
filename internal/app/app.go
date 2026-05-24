@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"log"
 	"time"
 
@@ -153,6 +154,12 @@ func (a *App) initializePreconfiguredModels(registryLoader *llm.RegistryLoader) 
 		key := entry.BaseURL + "|" + entry.ModelIdentifier
 		registryKeys[key] = true
 
+		headersJSON := ""
+		if len(entry.Headers) > 0 {
+			b, _ := json.Marshal(entry.Headers)
+			headersJSON = string(b)
+		}
+
 		config := &model.ModelConfiguration{
 			Name:            entry.ProviderName + " " + entry.ModelIdentifier,
 			Provider:        "remote",
@@ -163,7 +170,7 @@ func (a *App) initializePreconfiguredModels(registryLoader *llm.RegistryLoader) 
 			IsPreconfigured: true,
 			IsEnabled:       true,
 			RequiresAuth:    false,
-			CustomHeaders:   entry.Headers,
+			CustomHeaders:   headersJSON,
 			CreatedAt:       time.Now(),
 			UpdatedAt:       time.Now(),
 		}

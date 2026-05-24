@@ -17,8 +17,8 @@ export const Text2SqlHistory: React.FC<Text2SqlHistoryProps> = ({ connectionId, 
   const loadHistory = async () => {
     setIsLoading(true)
     try {
-      // This would call an IPC handler in a real implementation
-      // For now, placeholder
+      // Query history is loaded from the query repository via backend bindings
+      // when the query history API is available. For now, display empty state.
       setSessions([])
     } catch (err) {
       console.error('Failed to load history:', err)

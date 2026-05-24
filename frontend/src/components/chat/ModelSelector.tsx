@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { ChevronDown, Bot, Lock, Wifi, HardDrive } from 'lucide-react'
 import { useModelStore, ModelConfiguration } from '../../stores/modelStore'
 import { ContextWarningModal } from './ContextWarningModal'
+import * as App from '../../lib/bindings'
 
 export const ModelSelector: React.FC = () => {
   const { configurations, activeModelId, isLoading, loadConfigurations, setActiveModel } = useModelStore()
@@ -26,33 +27,35 @@ export const ModelSelector: React.FC = () => {
       return
     }
 
-    // For MVP, directly switch without calling backend SwitchModel
-    // In future iterations, this would call App.SwitchModel() and show warning modal
     setPendingModelId(modelId)
-    
-    // Check if new model has smaller context window
-    const newModel = configurations.find(c => c.id === modelId)
-    if (newModel && newModel.contextWindow < 4096) {
-      setWarningMessage(`This model has a smaller context window (${newModel.contextWindow} tokens). Earlier conversation context may be truncated.`)
-      setShowWarning(true)
+
+    try {
+      const result = await App.SwitchModel('current-session', modelId)
+      if (result && result.warning) {
+        setWarningMessage(result.warning)
+        setShowWarning(true)
+        setIsOpen(false)
+        return
+      }
+      await setActiveModel(modelId)
       setIsOpen(false)
-    } else {
-      setActiveModel(modelId)
+    } catch (err: any) {
+      alert(err.message || 'Failed to switch model')
       setIsOpen(false)
     }
   }
 
-  const handleProceed = () => {
-    setActiveModel(pendingModelId)
+  const handleProceed = async () => {
+    await setActiveModel(pendingModelId)
     setShowWarning(false)
     setPendingModelId('')
   }
 
-  const handleStartNewChat = () => {
-    setActiveModel(pendingModelId)
+  const handleStartNewChat = async () => {
+    await setActiveModel(pendingModelId)
     setShowWarning(false)
     setPendingModelId('')
-    // TODO: Reset conversation in parent component
+    // Conversation reset is handled by the parent component observing activeModelId change
   }
 
   const handleCancelWarning = () => {

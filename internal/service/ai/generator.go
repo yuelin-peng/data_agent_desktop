@@ -48,7 +48,6 @@ func (g *Generator) GenerateWithModel(ctx MCPContext, question string, modelConf
 	if g.useMock && g.mockLLM != nil {
 		return g.generateMock(question)
 	}
-	// In future iterations, this will route to the specific model endpoint
 	return g.generateReal(ctx, question)
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -79,10 +80,23 @@ func (e *Executor) ExecuteWithLimits(db *sql.DB, query string, args ...interface
 	return results, columns, count, nil
 }
 
-// InjectLimit adds a LIMIT clause to a SELECT query if not present
+// InjectLimit adds a LIMIT clause to a SELECT query if not present.
+// Uses case-insensitive string matching to detect existing LIMIT clauses.
 func (e *Executor) InjectLimit(query string) string {
-	// Simple heuristic - this would need proper SQL parsing in production
-	// For now, just append LIMIT if it doesn't already have one
-	// TODO: Implement proper SQL parsing for LIMIT injection
-	return query
+	upper := strings.ToUpper(query)
+	// Already has a LIMIT clause
+	if strings.Contains(upper, " LIMIT ") {
+		return query
+	}
+	// Check for LIMIT at end of query (without trailing space)
+	if strings.HasSuffix(strings.TrimSpace(upper), "LIMIT") {
+		return query
+	}
+	// Check for OFFSET without LIMIT (invalid SQL but defensive)
+	if strings.Contains(upper, " OFFSET ") && !strings.Contains(upper, " LIMIT ") {
+		// Insert LIMIT before OFFSET
+		offIdx := strings.Index(upper, " OFFSET ")
+		return query[:offIdx] + fmt.Sprintf(" LIMIT %d", e.maxRows) + query[offIdx:]
+	}
+	return query + fmt.Sprintf(" LIMIT %d", e.maxRows)
 }

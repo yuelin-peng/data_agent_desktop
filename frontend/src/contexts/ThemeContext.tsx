@@ -27,6 +27,26 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const resolvedTheme = theme === 'system' ? getSystemTheme() : theme
 
+  // Load theme from config on mount
+  useEffect(() => {
+    const loadThemeFromConfig = async () => {
+      try {
+        // @ts-ignore - Wails runtime will be available
+        if (window.go?.app?.App?.GetConfig) {
+          // @ts-ignore
+          const config = await window.go.app.App.GetConfig()
+          if (config?.theme?.colorScheme) {
+            const configTheme = config.theme.colorScheme as Theme
+            setThemeState(configTheme)
+          }
+        }
+      } catch (err) {
+        console.error('Failed to load theme from config:', err)
+      }
+    }
+    loadThemeFromConfig()
+  }, [])
+
   useEffect(() => {
     const root = document.documentElement
     if (resolvedTheme === 'dark') {
@@ -49,7 +69,19 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return () => media.removeEventListener('change', handler)
   }, [theme])
 
-  const setTheme = (t: Theme) => setThemeState(t)
+  const setTheme = (t: Theme) => {
+    setThemeState(t)
+    // Also save to config if possible
+    try {
+      // @ts-ignore
+      if (window.go?.app?.App?.UpdateTheme) {
+        // @ts-ignore
+        window.go.app.App.UpdateTheme({ colorScheme: t })
+      }
+    } catch (err) {
+      console.error('Failed to save theme to config:', err)
+    }
+  }
 
   const toggleTheme = () => {
     setThemeState(prev => {

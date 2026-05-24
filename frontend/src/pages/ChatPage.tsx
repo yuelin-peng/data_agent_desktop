@@ -1,7 +1,10 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react'
-import { Send, Loader2, Database, Sparkles, MessageSquare, AlertCircle, CheckCircle, Table, Code } from 'lucide-react'
+import { Send, Loader2, Database, Sparkles, MessageSquare, AlertCircle, CheckCircle, Table, Code, Plus } from 'lucide-react'
 import * as App from '../lib/bindings'
 import { ModelConfigModal } from '../components/chat/ModelConfigModal'
+import { SessionSidebar } from '../components/chat/SessionSidebar'
+import { useSessionStore } from '../stores/sessionStore'
+import { startAutoSave, loadDraft, clearDraft } from '../components/chat/AutoSaveDraft'
 
 interface ChatMessage {
   id: string
@@ -37,6 +40,7 @@ export const ChatPage: React.FC = () => {
   const [isProcessing, setIsProcessing] = useState(false)
   const [currentError, setCurrentError] = useState<string | null>(null)
   const [showModelConfig, setShowModelConfig] = useState(false)
+  const [showSidebar, setShowSidebar] = useState(true)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const activeSessionRef = useRef<string>('')
   const pollIntervalRef = useRef<ReturnType<typeof setInterval>>()
@@ -45,12 +49,73 @@ export const ChatPage: React.FC = () => {
   const discoveredTablesRef = useRef<string[]>([])
   const currentErrorRef = useRef<string | null>(null)
 
+  // Session store integration
+  const { 
+    setGroups, 
+    setActiveSession, 
+    activeSession, 
+    setActiveMessages
+  } = useSessionStore()
+
   useEffect(() => {
     loadConnections()
+    loadSessions()
     return () => {
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current)
     }
   }, [])
+
+  const loadSessions = async () => {
+    try {
+      // @ts-ignore - Wails bindings
+      if (window.go?.app?.App?.ListSessionGroups) {
+        // @ts-ignore
+        const sessionGroups = await window.go.app.App.ListSessionGroups()
+        setGroups(sessionGroups || [])
+      }
+    } catch (err) {
+      console.error('Failed to load sessions:', err)
+    }
+  }
+
+  const handleSelectSession = async (sessionId: string) => {
+    try {
+      // @ts-ignore
+      if (window.go?.app?.App?.GetSession) {
+        // @ts-ignore
+        const session = await window.go.app.App.GetSession(sessionId)
+        setActiveSession(session)
+        
+        // Load messages for this session
+        // @ts-ignore
+        const msgs = await window.go.app.App.GetSessionMessages(sessionId, 0, 50)
+        setActiveMessages(msgs || [])
+        
+        // Load draft if exists
+        const draft = loadDraft(sessionId)
+        if (draft) setInput(draft)
+      }
+    } catch (err) {
+      console.error('Failed to select session:', err)
+    }
+  }
+
+  const handleCreateSession = async () => {
+    if (!connectionId) return
+    try {
+      // @ts-ignore
+      if (window.go?.app?.App?.CreateSession) {
+        // @ts-ignore
+        const session = await window.go.app.App.CreateSession(connectionId, 'New Session')
+        setActiveSession(session)
+        setMessages([])
+        setActiveMessages([])
+        await loadSessions()
+      }
+    } catch (err) {
+      console.error('Failed to create session:', err)
+    }
+  }
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -271,8 +336,41 @@ export const ChatPage: React.FC = () => {
     e.preventDefault()
     if (!input.trim() || !connectionId || isProcessing) return
 
-    const sessionId = `session-${Date.now()}`
+    // Create or get session
+    let sessionId = activeSession?.id
+    if (!sessionId) {
+      try {
+        // @ts-ignore
+        if (window.go?.app?.App?.CreateSession) {
+          // @ts-ignore
+          const session = await window.go.app.App.CreateSession(connectionId, input.trim())
+          sessionId = session.id
+          setActiveSession(session)
+          await loadSessions()
+        }
+      } catch (err: any) {
+        console.error('Failed to create session:', err)
+      }
+    }
+    
+    if (!sessionId) {
+      sessionId = `session-${Date.now()}`
+    }
     activeSessionRef.current = sessionId
+
+    // Save message to database
+    try {
+      // @ts-ignore
+      if (window.go?.app?.App?.SendMessage) {
+        // @ts-ignore
+        await window.go.app.App.SendMessage(sessionId, 'user', input.trim(), '')
+      }
+    } catch (err: any) {
+      console.error('Failed to save message:', err)
+    }
+
+    // Clear draft
+    clearDraft(sessionId)
 
     if (pollIntervalRef.current) clearInterval(pollIntervalRef.current)
 
@@ -309,47 +407,87 @@ export const ChatPage: React.FC = () => {
         { id: crypto.randomUUID(), role: 'system', content: `Error: ${err.message}`, createdAt: Date.now() }
       ])
     }
-  }, [input, connectionId, isProcessing])
+  }, [input, connectionId, isProcessing, activeSession])
+
+  // Start auto-save when session changes
+  useEffect(() => {
+    if (activeSession?.id) {
+      const cleanup = startAutoSave(activeSession.id, () => input)
+      return cleanup
+    }
+  }, [activeSession?.id])
 
   return (
-    <div className="flex h-full flex-col bg-gray-50 dark:bg-gray-950">
-      {/* Top Bar */}
-      <div className="sticky top-0 z-10 flex items-center gap-3 border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 px-6 py-3 shadow-sm">
-        <Database size={18} className="text-blue-500" />
-        <select
-          value={connectionId}
-          onChange={e => setConnectionId(e.target.value)}
-          className="min-w-[180px] appearance-none border-none bg-transparent text-sm font-medium text-gray-700 dark:text-gray-300 focus:outline-none cursor-pointer"
-        >
-          <option value="">Select database...</option>
-          {connections.map(conn => (
-            <option key={conn.id} value={conn.id}>{conn.name}</option>
-          ))}
-        </select>
-        <div className="h-6 w-px bg-gray-200 dark:bg-gray-700 mx-2" />
-        <div className="flex-1" />
-        {isProcessing && (
-          <div className="flex items-center gap-2 text-sm text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20 px-3 py-1.5 rounded-full">
-            <Loader2 size={14} className="animate-spin" />
-            <span>Processing...</span>
-          </div>
-        )}
-      </div>
-
-      {/* Messages Area */}
-      <div className="flex-1 overflow-y-auto px-6 py-6">
-        {messages.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center text-gray-400 dark:text-gray-600">
-            <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-50 dark:bg-blue-900/20">
-              <MessageSquare size={28} className="text-blue-300 dark:text-blue-700" />
+    <div className="flex h-full bg-gray-50 dark:bg-gray-950">
+      {/* Session Sidebar */}
+      {showSidebar && (
+        <SessionSidebar 
+          onSelectSession={handleSelectSession}
+          onCreateSession={handleCreateSession}
+        />
+      )}
+      
+      <div className="flex-1 flex flex-col">
+        {/* Top Bar */}
+        <div className="sticky top-0 z-10 flex items-center gap-3 border-b border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 px-6 py-3 shadow-sm">
+          <button
+            onClick={() => setShowSidebar(!showSidebar)}
+            className="p-1 hover:bg-gray-100 dark:hover:bg-gray-800 rounded"
+          >
+            <MessageSquare size={18} className="text-gray-500" />
+          </button>
+          <Database size={18} className="text-blue-500" />
+          <select
+            value={connectionId}
+            onChange={e => setConnectionId(e.target.value)}
+            className="min-w-[180px] appearance-none border-none bg-transparent text-sm font-medium text-gray-700 dark:text-gray-300 focus:outline-none cursor-pointer"
+          >
+            <option value="">Select database...</option>
+            {connections.map(conn => (
+              <option key={conn.id} value={conn.id}>{conn.name}</option>
+            ))}
+          </select>
+          <div className="h-6 w-px bg-gray-200 dark:bg-gray-700 mx-2" />
+          <div className="flex-1" />
+          {isProcessing && (
+            <div className="flex items-center gap-2 text-sm text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-900/20 px-3 py-1.5 rounded-full">
+              <Loader2 size={14} className="animate-spin" />
+              <span>Processing...</span>
             </div>
-            <h2 className="mb-2 text-xl font-semibold text-gray-700 dark:text-gray-300">Ask your database a question</h2>
-            <p className="mb-8 max-w-sm text-center text-sm text-gray-400 dark:text-gray-500">
-              Select a database and ask questions in natural language.<br/>
-              <span className="text-xs">Example: "How many users registered last month?"</span>
-            </p>
-          </div>
-        ) : (
+          )}
+        </div>
+
+        {/* Messages Area */}
+        <div className="flex-1 overflow-y-auto px-6 py-6">
+          {connections.length === 0 ? (
+            <div className="flex h-full flex-col items-center justify-center text-gray-400 dark:text-gray-600">
+              <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-yellow-50 dark:bg-yellow-900/20">
+                <Database size={28} className="text-yellow-500 dark:text-yellow-600" />
+              </div>
+              <h2 className="mb-2 text-xl font-semibold text-gray-700 dark:text-gray-300">No Database Connections</h2>
+              <p className="mb-6 max-w-sm text-center text-sm text-gray-400 dark:text-gray-500">
+                You need to create or select a database connection before starting a chat session.
+              </p>
+              <button
+                onClick={() => setShowModelConfig(true)}
+                className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition"
+              >
+                <Plus size={18} />
+                Add Connection
+              </button>
+            </div>
+          ) : messages.length === 0 ? (
+            <div className="flex h-full flex-col items-center justify-center text-gray-400 dark:text-gray-600">
+              <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-50 dark:bg-blue-900/20">
+                <MessageSquare size={28} className="text-blue-300 dark:text-blue-700" />
+              </div>
+              <h2 className="mb-2 text-xl font-semibold text-gray-700 dark:text-gray-300">Ask your database a question</h2>
+              <p className="mb-8 max-w-sm text-center text-sm text-gray-400 dark:text-gray-500">
+                Select a database and ask questions in natural language.<br/>
+                <span className="text-xs">Example: "How many users registered last month?"</span>
+              </p>
+            </div>
+          ) : (
           <div className="mx-auto max-w-3xl space-y-6">
             {messages.map((message) => (
               <div key={message.id} className="animate-in fade-in slide-in-from-bottom-2 duration-300">
@@ -478,10 +616,11 @@ export const ChatPage: React.FC = () => {
         </p>
       </div>
       
-      <ModelConfigModal 
-        isOpen={showModelConfig} 
-        onClose={() => setShowModelConfig(false)} 
-      />
+        <ModelConfigModal 
+          isOpen={showModelConfig} 
+          onClose={() => setShowModelConfig(false)} 
+        />
+      </div>
     </div>
   )
 }

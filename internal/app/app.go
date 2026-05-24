@@ -4,12 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"log"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/dataagent/desktop/internal/auditor"
 	"github.com/dataagent/desktop/internal/model"
 	"github.com/dataagent/desktop/internal/repository"
 	"github.com/dataagent/desktop/internal/service/ai"
+	"github.com/dataagent/desktop/internal/service/chat"
 	"github.com/dataagent/desktop/internal/service/db"
 	"github.com/dataagent/desktop/internal/service/llm"
 )
@@ -20,11 +23,24 @@ import (
 type App struct {
 	ctx context.Context
 
-	// Repositories
+	// Legacy Repositories (FileDB)
 	connectionRepo *repository.ConnectionRepository
 	schemaRepo     *repository.SchemaRepository
 	modelRepo      *repository.ModelConfigRepository
 	keyring        *repository.KeyringService
+
+	// New SQLite Repositories
+	sqliteDB          *repository.SQLiteDB
+	chatSessionRepo   *repository.ChatSessionRepository
+	chatMessageRepo   *repository.ChatMessageRepository
+	connectionSQLRepo *repository.ConnectionSQLiteRepository
+	configFileRepo    *repository.ConfigFileRepository
+	auditLogRepo      *repository.AuditLogRepository
+
+	// New Bindings
+	chatBindings     *ChatBindings
+	settingsBindings *SettingsBindings
+	exportBindings   *ExportBindings
 
 	// Services
 	executor  *db.Executor
@@ -54,6 +70,34 @@ func NewApp() *App {
 	keyring := repository.NewKeyringService()
 	modelRepo := repository.NewModelConfigRepository(fileDB)
 
+	// Initialize SQLite database
+	dbPath := filepath.Join(dataDir, "dataagent.db")
+	sqliteDB, err := repository.NewSQLiteDB(dbPath)
+	if err != nil {
+		panic("failed to initialize SQLite database: " + err.Error())
+	}
+
+	// Run migrations
+	migrations := []repository.Migration{
+		{Version: "001", SQL: getInitialSchemaSQL()},
+	}
+	if err := sqliteDB.Migrate(migrations); err != nil {
+		panic("failed to run database migrations: " + err.Error())
+	}
+
+	// Set SQLite file permissions (0600)
+	os.Chmod(dbPath, 0600)
+
+	// Initialize repositories
+	chatSessionRepo := repository.NewChatSessionRepository(sqliteDB.DB())
+	chatMessageRepo := repository.NewChatMessageRepository(sqliteDB.DB())
+	connectionSQLRepo := repository.NewConnectionSQLiteRepository(sqliteDB.DB())
+	auditLogRepo := repository.NewAuditLogRepository(sqliteDB.DB())
+
+	// Initialize config file repository
+	configPath := filepath.Join(dataDir, "config.json")
+	configFileRepo := repository.NewConfigFileRepository(configPath)
+
 	// Initialize AI services for production use (mock mode disabled)
 	mcpAdapter := ai.NewMCPAdapter("", "")
 	mockLLM := ai.NewMockLLM()
@@ -68,14 +112,20 @@ func NewApp() *App {
 	llmClient := llm.NewClient()
 
 	app := &App{
-		connectionRepo: repository.NewConnectionRepository(fileDB),
-		schemaRepo:     repository.NewSchemaRepository(fileDB),
-		modelRepo:      modelRepo,
-		keyring:        keyring,
-		executor:       db.NewExecutor(),
-		harvester:      db.NewHarvester(),
-		auditor:        auditor.NewAuditor(),
-		generator:      generator,
+		connectionRepo:    repository.NewConnectionRepository(fileDB),
+		schemaRepo:        repository.NewSchemaRepository(fileDB),
+		modelRepo:         modelRepo,
+		keyring:           keyring,
+		sqliteDB:          sqliteDB,
+		chatSessionRepo:   chatSessionRepo,
+		chatMessageRepo:   chatMessageRepo,
+		connectionSQLRepo: connectionSQLRepo,
+		configFileRepo:    configFileRepo,
+		auditLogRepo:      auditLogRepo,
+		executor:          db.NewExecutor(),
+		harvester:         db.NewHarvester(),
+		auditor:           auditor.NewAuditor(),
+		generator:         generator,
 		modelBindings: NewAppModelBindings(
 			context.Background(),
 			modelRepo,
@@ -83,6 +133,27 @@ func NewApp() *App {
 			registryLoader,
 			llmClient,
 		),
+	}
+
+	// Initialize new bindings
+	app.chatBindings = NewChatBindings(chatSessionRepo, chatMessageRepo, connectionSQLRepo, auditLogRepo)
+	app.settingsBindings = NewSettingsBindings(configFileRepo)
+	app.exportBindings = NewExportBindings(chatSessionRepo, chatMessageRepo, connectionSQLRepo, configFileRepo, auditLogRepo)
+
+	// Migrate FileDB connections to SQLite on first run
+	app.migrateConnectionsIfNeeded(fileDB, connectionSQLRepo, keyring)
+
+	// Migrate FileDB config to JSON config file on first run
+	if err := configFileRepo.MigrateFromFileDB(fileDB); err != nil {
+		log.Printf("Failed to migrate config from FileDB: %v", err)
+	}
+
+	// Start watching config file for external changes
+	if err := configFileRepo.Watch(func() {
+		log.Println("Config file changed externally. Prompting user to reload...")
+		// TODO: Emit event to frontend via Wails EventsEmit
+	}); err != nil {
+		log.Printf("Failed to watch config file: %v", err)
 	}
 
 	// Initialize pre-configured free models from registry
@@ -97,6 +168,80 @@ func NewApp() *App {
 // SetContext sets the application context (called by Wails on startup)
 func (a *App) SetContext(ctx context.Context) {
 	a.ctx = ctx
+}
+
+// getInitialSchemaSQL returns the initial schema migration SQL
+func getInitialSchemaSQL() string {
+	return `CREATE TABLE IF NOT EXISTS chat_sessions (
+		id TEXT PRIMARY KEY,
+		name TEXT NOT NULL,
+		connection_id TEXT NOT NULL,
+		created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+		deleted_at TIMESTAMP
+	);
+	CREATE TABLE IF NOT EXISTS chat_messages (
+		id TEXT PRIMARY KEY,
+		session_id TEXT NOT NULL,
+		role TEXT NOT NULL CHECK(role IN ('user', 'assistant')),
+		content TEXT NOT NULL,
+		model_id TEXT,
+		timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+		sequence INTEGER NOT NULL DEFAULT 0
+	);
+	CREATE TABLE IF NOT EXISTS connection_profiles (
+		id TEXT PRIMARY KEY,
+		name TEXT NOT NULL,
+		db_type TEXT NOT NULL,
+		host TEXT NOT NULL,
+		port INTEGER,
+		database_name TEXT,
+		username TEXT,
+		keyring_key TEXT NOT NULL,
+		sampling_config TEXT,
+		created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+		updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+	);
+	CREATE TABLE IF NOT EXISTS audit_logs (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		event_type TEXT NOT NULL,
+		details_json TEXT NOT NULL,
+		created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+	);
+	CREATE INDEX IF NOT EXISTS idx_sessions_connection ON chat_sessions(connection_id);
+	CREATE INDEX IF NOT EXISTS idx_sessions_deleted ON chat_sessions(deleted_at) WHERE deleted_at IS NOT NULL;
+	CREATE INDEX IF NOT EXISTS idx_sessions_created ON chat_sessions(created_at);
+	CREATE INDEX IF NOT EXISTS idx_messages_session ON chat_messages(session_id);
+	CREATE INDEX IF NOT EXISTS idx_messages_sequence ON chat_messages(session_id, sequence);
+	CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at);`
+}
+
+// migrateConnectionsIfNeeded migrates FileDB connections to SQLite on first run
+func (a *App) migrateConnectionsIfNeeded(fileDB *repository.FileDB, sqlRepo *repository.ConnectionSQLiteRepository, keyring *repository.KeyringService) {
+	// Check if already migrated
+	connections, _ := sqlRepo.List()
+	if len(connections) > 0 {
+		return // Already has data, skip migration
+	}
+
+	// Read from FileDB
+	oldRepo := repository.NewConnectionRepository(fileDB)
+	oldConnections, err := oldRepo.List()
+	if err != nil {
+		log.Printf("No FileDB connections to migrate: %v", err)
+		return
+	}
+
+	for _, old := range oldConnections {
+		if err := sqlRepo.Create(&old); err != nil {
+			log.Printf("Failed to migrate connection %s: %v", old.ID, err)
+			continue
+		}
+		log.Printf("Migrated connection %s to SQLite", old.ID)
+	}
+
+	if len(oldConnections) > 0 {
+		log.Printf("Successfully migrated %d connections from FileDB to SQLite", len(oldConnections))
+	}
 }
 
 // discoverLocalModelsOnStartup scans for local models and imports them
@@ -280,4 +425,95 @@ func (a *App) ClassifyEndpoint(baseUrl, modelIdentifier string) (string, error) 
 // SwitchModel handles mid-conversation model switching with context preservation
 func (a *App) SwitchModel(sessionID, newModelConfigID string) (*model.SwitchModelResult, error) {
 	return a.modelBindings.SwitchModel(sessionID, newModelConfigID)
+}
+
+// ==================== Chat Bindings ====================
+
+// ListSessionGroups returns all sessions grouped by connection
+func (a *App) ListSessionGroups() ([]model.SessionGroup, error) {
+	return a.chatBindings.ListSessionGroups()
+}
+
+// SearchSessions searches sessions by name
+func (a *App) SearchSessions(query string) ([]model.ChatSession, error) {
+	return a.chatBindings.SearchSessions(query)
+}
+
+// CreateSession creates a new chat session
+func (a *App) CreateSession(connectionID, firstMessage string) (*model.ChatSession, error) {
+	return a.chatBindings.CreateSession(connectionID, firstMessage)
+}
+
+// GetSession retrieves a session by ID
+func (a *App) GetSession(id string) (*model.ChatSession, error) {
+	return a.chatBindings.GetSession(id)
+}
+
+// GetSessionMessages returns messages for a session with pagination
+func (a *App) GetSessionMessages(sessionID string, offset, limit int) ([]model.ChatMessage, error) {
+	return a.chatBindings.GetSessionMessages(sessionID, offset, limit)
+}
+
+// SendMessage adds a message to a session
+func (a *App) SendMessage(sessionID, role, content, modelID string) (*model.ChatMessage, error) {
+	return a.chatBindings.SendMessage(sessionID, role, content, modelID)
+}
+
+// DeleteSession soft-deletes a session
+func (a *App) DeleteSession(id string) error {
+	return a.chatBindings.DeleteSession(id)
+}
+
+// RenameSession updates a session's name
+func (a *App) RenameSession(id, name string) error {
+	return a.chatBindings.RenameSession(id, name)
+}
+
+// HasConnections checks if any connections exist
+func (a *App) HasConnections() (bool, error) {
+	return a.chatBindings.HasConnections()
+}
+
+// ==================== Settings Bindings ====================
+
+// GetConfig returns the current configuration
+func (a *App) GetConfig() (*model.AppConfigFile, error) {
+	return a.settingsBindings.GetConfig()
+}
+
+// UpdateConfig updates the configuration and saves to file
+func (a *App) UpdateConfig(cfg *model.AppConfigFile) error {
+	return a.settingsBindings.UpdateConfig(cfg)
+}
+
+// UpdateTheme updates only theme settings
+func (a *App) UpdateTheme(theme model.ThemeConfig) error {
+	return a.settingsBindings.UpdateTheme(theme)
+}
+
+// UpdateLLM updates only LLM settings
+func (a *App) UpdateLLM(llm model.LLMConfig) error {
+	return a.settingsBindings.UpdateLLM(llm)
+}
+
+// UpdateSystem updates only system settings
+func (a *App) UpdateSystem(system model.SystemConfig) error {
+	return a.settingsBindings.UpdateSystem(system)
+}
+
+// ValidateConfig validates a configuration without saving
+func (a *App) ValidateConfig(cfg *model.AppConfigFile) error {
+	return a.settingsBindings.ValidateConfig(cfg)
+}
+
+// ==================== Export/Import Bindings ====================
+
+// ExportData exports all data to a ZIP file
+func (a *App) ExportData(outputDir string) (*chat.ExportResult, error) {
+	return a.exportBindings.ExportData(outputDir)
+}
+
+// ImportData imports data from a ZIP file
+func (a *App) ImportData(zipPath string) (*chat.ImportResult, error) {
+	return a.exportBindings.ImportData(zipPath)
 }

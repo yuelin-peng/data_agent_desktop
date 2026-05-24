@@ -2,15 +2,19 @@ import React, { useState } from 'react'
 import { ThemeSettings } from './ThemeSettings'
 import { LLMSettings } from './LLMSettings'
 import { SystemSettings } from './SystemSettings'
+import ConnectionSettings from '../../pages/ConnectionSettings'
 
 export const SettingsPanel: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'theme' | 'llm' | 'system'>('theme')
+  const [activeTab, setActiveTab] = useState<'theme' | 'llm' | 'system' | 'connections'>('theme')
   const [showExportWarning, setShowExportWarning] = useState(false)
+  const [isExporting, setIsExporting] = useState(false)
+  const [exportResult, setExportResult] = useState<{ success: boolean; message: string } | null>(null)
 
   const tabs = [
     { id: 'theme' as const, label: 'Theme', component: ThemeSettings },
     { id: 'llm' as const, label: 'LLM', component: LLMSettings },
     { id: 'system' as const, label: 'System', component: SystemSettings },
+    { id: 'connections' as const, label: 'Connections', component: ConnectionSettings },
   ]
 
   const ActiveComponent = tabs.find((t) => t.id === activeTab)?.component || ThemeSettings
@@ -19,10 +23,34 @@ export const SettingsPanel: React.FC = () => {
     setShowExportWarning(true)
   }
 
-  const confirmExport = () => {
+  const confirmExport = async () => {
     setShowExportWarning(false)
-    // TODO: Call Wails ExportData binding
-    console.log('Export confirmed')
+    setIsExporting(true)
+    setExportResult(null)
+
+    try {
+      // @ts-ignore - Wails runtime binding
+      if (window.go?.app?.App?.ExportData) {
+        // @ts-ignore
+        const result = await window.go.app.App.ExportData('')
+        setExportResult({
+          success: true,
+          message: `Export successful! ${result.session_count} sessions, ${result.message_count} messages exported to ${result.file_path}`
+        })
+      } else {
+        setExportResult({
+          success: false,
+          message: 'Export function not available in this build'
+        })
+      }
+    } catch (err: any) {
+      setExportResult({
+        success: false,
+        message: `Export failed: ${err.message || 'Unknown error'}`
+      })
+    } finally {
+      setIsExporting(false)
+    }
   }
 
   return (
@@ -67,6 +95,29 @@ export const SettingsPanel: React.FC = () => {
           </button>
         </div>
 
+        {isExporting && (
+          <div className="mt-4 p-4 bg-blue-50 border border-blue-200 rounded">
+            <p className="text-sm text-blue-700">Exporting data, please wait...</p>
+          </div>
+        )}
+
+        {exportResult && (
+          <div className={`mt-4 p-4 rounded border ${exportResult.success ? 'bg-green-50 border-green-200' : 'bg-red-50 border-red-200'}`}>
+            <p className={`text-sm font-medium ${exportResult.success ? 'text-green-800' : 'text-red-800'}`}>
+              {exportResult.success ? 'Export Complete' : 'Export Failed'}
+            </p>
+            <p className={`text-sm mt-1 ${exportResult.success ? 'text-green-700' : 'text-red-700'}`}>
+              {exportResult.message}
+            </p>
+            <button
+              onClick={() => setExportResult(null)}
+              className="mt-2 text-xs text-gray-500 hover:text-gray-700 underline"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
         {showExportWarning && (
           <div className="mt-4 p-4 bg-yellow-50 border border-yellow-200 rounded">
             <p className="text-sm text-yellow-800 font-medium mb-2">
@@ -80,13 +131,15 @@ export const SettingsPanel: React.FC = () => {
             <div className="flex gap-2">
               <button
                 onClick={confirmExport}
-                className="px-3 py-1 bg-yellow-600 text-white text-sm rounded hover:bg-yellow-700"
+                disabled={isExporting}
+                className="px-3 py-1 bg-yellow-600 text-white text-sm rounded hover:bg-yellow-700 disabled:opacity-50"
               >
                 I Understand, Export
               </button>
               <button
                 onClick={() => setShowExportWarning(false)}
-                className="px-3 py-1 bg-gray-200 text-gray-700 text-sm rounded hover:bg-gray-300"
+                disabled={isExporting}
+                className="px-3 py-1 bg-gray-200 text-gray-700 text-sm rounded hover:bg-gray-300 disabled:opacity-50"
               >
                 Cancel
               </button>

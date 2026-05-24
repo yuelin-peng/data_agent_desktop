@@ -6,23 +6,36 @@ interface ChatMessageListProps {
 }
 
 export const ChatMessageList: React.FC<ChatMessageListProps> = ({ sessionId }) => {
-  const { activeMessages, hasMoreMessages, setHasMoreMessages } = useSessionStore()
+  const { activeMessages, setActiveMessages, hasMoreMessages, setHasMoreMessages } = useSessionStore()
   const [isLoading, setIsLoading] = useState(false)
   const listRef = useRef<HTMLDivElement>(null)
+  const loadedRef = useRef(false)
+
+  const loadMessages = async (offset: number, limit: number) => {
+    try {
+      // @ts-ignore - Wails runtime binding
+      if (window.go?.app?.App?.GetSessionMessages) {
+        // @ts-ignore
+        const msgs = await window.go.app.App.GetSessionMessages(sessionId, offset, limit)
+        return msgs || []
+      }
+      return []
+    } catch (err) {
+      console.error('Failed to load messages:', err)
+      return []
+    }
+  }
 
   const loadMoreMessages = async () => {
     if (isLoading || !hasMoreMessages) return
 
     setIsLoading(true)
     try {
-      // TODO: Call Wails GetSessionMessages binding
-      // const newMessages = await window.go.app.App.GetSessionMessages(sessionId, activeMessages.length, 50)
-      // if (newMessages.length < 50) {
-      //   setHasMoreMessages(false)
-      // }
-      // appendMessages(newMessages)
-    } catch (err) {
-      console.error('Failed to load messages:', err)
+      const newMessages = await loadMessages(activeMessages.length, 50)
+      if (newMessages.length < 50) {
+        setHasMoreMessages(false)
+      }
+      setActiveMessages([...activeMessages, ...newMessages])
     } finally {
       setIsLoading(false)
     }
@@ -41,8 +54,27 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({ sessionId }) =
   useEffect(() => {
     // Reset and load initial messages when session changes
     setHasMoreMessages(true)
-    // TODO: Load initial messages
-  }, [sessionId, setHasMoreMessages])
+    setActiveMessages([])
+    loadedRef.current = false
+
+    const loadInitial = async () => {
+      setIsLoading(true)
+      try {
+        const msgs = await loadMessages(0, 50)
+        setActiveMessages(msgs)
+        if (msgs.length < 50) {
+          setHasMoreMessages(false)
+        }
+        loadedRef.current = true
+      } finally {
+        setIsLoading(false)
+      }
+    }
+
+    if (sessionId) {
+      loadInitial()
+    }
+  }, [sessionId, setHasMoreMessages, setActiveMessages])
 
   return (
     <div

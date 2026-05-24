@@ -2,10 +2,11 @@ import { useState } from 'react'
 import { ThemeProvider } from './contexts/ThemeContext'
 import TitleBar from './components/TitleBar'
 import Sidebar from './components/Sidebar'
-import ConnectionSettings from './pages/ConnectionSettings'
+// ConnectionSettings is now rendered inside SettingsPanel
 import DashboardCanvas from './pages/DashboardCanvas'
 import DashboardList from './pages/DashboardList'
 import ChatPage from './pages/ChatPage'
+import { SettingsPanel } from './components/settings/SettingsPanel'
 import { WailsRuntimeWarning } from './components/WailsRuntimeWarning'
 
 function App() {
@@ -39,8 +40,8 @@ function App() {
               </div>
             )}
             {activeTab === 'settings' && (
-              <div className="p-6">
-                <ConnectionSettings />
+              <div className="p-6 h-full overflow-auto">
+                <SettingsPanel />
               </div>
             )}
           </main>

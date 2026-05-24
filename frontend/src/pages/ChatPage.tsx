@@ -101,19 +101,32 @@ export const ChatPage: React.FC = () => {
   }
 
   const handleCreateSession = async () => {
-    if (!connectionId) return
+    // Auto-select first connection if none selected
+    let targetConnectionId = connectionId
+    if (!targetConnectionId && connections.length > 0) {
+      targetConnectionId = connections[0].id
+      setConnectionId(targetConnectionId)
+    }
+
+    if (!targetConnectionId) {
+      setShowModelConfig(true)
+      return
+    }
+
     try {
       // @ts-ignore
       if (window.go?.app?.App?.CreateSession) {
         // @ts-ignore
-        const session = await window.go.app.App.CreateSession(connectionId, 'New Session')
+        const session = await window.go.app.App.CreateSession(targetConnectionId, 'New Session')
         setActiveSession(session)
         setMessages([])
         setActiveMessages([])
+        setInput('')
         await loadSessions()
       }
     } catch (err) {
       console.error('Failed to create session:', err)
+      alert('Failed to create session. Please try again.')
     }
   }
 

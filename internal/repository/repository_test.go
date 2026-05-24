@@ -358,67 +358,6 @@ func TestConnectionRepository(t *testing.T) {
 	}
 }
 
-func TestQueryRepository(t *testing.T) {
-	db, cleanup := setupTestDB(t)
-	defer cleanup()
-	
-	repo := NewQueryRepository(db)
-	
-	// Create sessions
-	for i := 1; i <= 5; i++ {
-		session := &model.QuerySession{
-			ID:           "query-" + string(rune('0'+i)),
-			ConnectionID: "conn-1",
-			Status:       "success",
-		}
-		err := repo.Create(session)
-		if err != nil {
-			t.Fatalf("Create failed: %v", err)
-		}
-	}
-	
-	// Test list with limit
-	sessions, err := repo.List("conn-1", 3)
-	if err != nil {
-		t.Fatalf("List failed: %v", err)
-	}
-	if len(sessions) != 3 {
-		t.Errorf("expected 3 sessions (limited), got %d", len(sessions))
-	}
-	
-	// Test list for different connection
-	sessions, err = repo.List("conn-2", 10)
-	if err != nil {
-		t.Fatalf("List failed: %v", err)
-	}
-	if len(sessions) != 0 {
-		t.Errorf("expected 0 sessions for different connection, got %d", len(sessions))
-	}
-	
-	// Test get
-	got, err := repo.Get("query-1")
-	if err != nil {
-		t.Fatalf("Get failed: %v", err)
-	}
-	if got.ConnectionID != "conn-1" {
-		t.Errorf("expected connection ID 'conn-1', got %q", got.ConnectionID)
-	}
-	
-	// Test delete old sessions
-	err = repo.DeleteOldSessions(2)
-	if err != nil {
-		t.Fatalf("DeleteOldSessions failed: %v", err)
-	}
-	
-	allIDs, err := db.List("queries")
-	if err != nil {
-		t.Fatalf("List failed: %v", err)
-	}
-	if len(allIDs) != 2 {
-		t.Errorf("expected 2 sessions after cleanup, got %d", len(allIDs))
-	}
-}
-
 func TestDashboardRepository(t *testing.T) {
 	db, cleanup := setupTestDB(t)
 	defer cleanup()
@@ -746,10 +685,9 @@ func TestAuditRepository(t *testing.T) {
 	
 	// Test create
 	log := &model.AuditLog{
-		ID:             "audit-1",
-		QuerySessionID: "query-1",
-		EventType:      "sql_generated",
-		DetailsJSON:    "{}",
+		ID:          "audit-1",
+		EventType:   "sql_generated",
+		DetailsJSON: "{}",
 	}
 	
 	err := repo.Create(log)

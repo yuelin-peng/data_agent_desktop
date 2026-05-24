@@ -17,22 +17,6 @@ type ConnectionProfile struct {
 	UpdatedAt      time.Time
 }
 
-// QuerySession represents a single query execution session
-type QuerySession struct {
-	ID                string
-	ConnectionID      string
-	ModelConfigID     string // ID of the LLM model used for generation
-	NaturalLanguage   string
-	GeneratedSQL      string
-	Dialect           string
-	Status            string // pending, success, error, blocked
-	ExecutionTimeMs   int
-	RowCount          int
-	VisualizationType string
-	ResultSnapshot    []byte
-	CreatedAt         time.Time
-}
-
 // Dashboard represents a saved dashboard
 type Dashboard struct {
 	ID          string
@@ -45,63 +29,22 @@ type Dashboard struct {
 
 // DashboardWidget represents a widget in a dashboard
 type DashboardWidget struct {
-	ID             string
-	DashboardID    string
-	QuerySessionID string
-	WidgetType     string
-	Title          string
-	ConfigJSON     string
-	PositionJSON   string
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-}
-
-// BusinessMetric represents a user-defined metric
-type BusinessMetric struct {
-	ID           string
-	Name         string
-	Description  string
-	Formula      string
-	ConnectionID string
-	CreatedAt    time.Time
-}
-
-// FieldAlias represents a field name to alias mapping
-type FieldAlias struct {
-	ID           string
-	ConnectionID string
-	TableName    string
-	ColumnName   string
-	Alias        string
-	Description  string
-	CreatedAt    time.Time
+	ID         string
+	DashboardID string
+	WidgetType string
+	Title      string
+	ConfigJSON string
+	PositionJSON string
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 }
 
 // AuditLog represents a security audit log entry
 type AuditLog struct {
-	ID             string
-	QuerySessionID string
-	EventType      string // sql_generated, safety_passed, safety_blocked, executed, error
-	DetailsJSON    string
-	CreatedAt      time.Time
-}
-
-// KnowledgeDocument represents an uploaded business rule document
-type KnowledgeDocument struct {
-	ID         string
-	Filename   string
-	Content    string
-	ChunkCount int
-	CreatedAt  time.Time
-}
-
-// DocumentChunk represents a segmented chunk of a knowledge document
-type DocumentChunk struct {
-	ID            string
-	DocumentID    string
-	ChunkText     string
-	EmbeddingBlob []byte
-	Keywords      string
+	ID          string
+	EventType   string // sql_generated, safety_passed, safety_blocked, executed, error
+	DetailsJSON string
+	CreatedAt   time.Time
 }
 
 // SchemaCache represents cached database metadata
@@ -122,25 +65,6 @@ type AppConfig struct {
 	Key       string
 	Value     string
 	UpdatedAt time.Time
-}
-
-// QueryContext represents the context for query processing
-type QueryContext struct {
-	ConnectionID    string
-	NaturalLanguage string
-	SchemaContext   []SchemaCache
-	BusinessMetrics []BusinessMetric
-	FieldAliases    []FieldAlias
-	KnowledgeChunks []DocumentChunk
-	Dialect         string
-}
-
-// SQLAuditResult represents the result of SQL safety auditing
-type SQLAuditResult struct {
-	Passed         bool
-	BlockedReason  string
-	RiskLevel      string // low, medium, high
-	DetectedIssues []string
 }
 
 // QueryResult represents the result of a database query

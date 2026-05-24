@@ -14,24 +14,6 @@ type ConnectionProfileDTO struct {
 	Password     string `json:"password,omitempty"` // Only provided during creation/test
 }
 
-// QueryRequestDTO represents a natural language query request
-type QueryRequestDTO struct {
-	ConnectionID      string `json:"connectionId"`
-	NaturalLanguage   string `json:"naturalLanguage"`
-	VisualizationType string `json:"visualizationType,omitempty"`
-}
-
-// QueryResultDTO represents the result of a query execution
-type QueryResultDTO struct {
-	SessionID         string          `json:"sessionId"`
-	SQL               string          `json:"sql"`
-	Status            string          `json:"status"`
-	Columns           []string        `json:"columns"`
-	Rows              [][]interface{} `json:"rows"`
-	VisualizationType string          `json:"visualizationType,omitempty"`
-	ExecutionTimeMs   int             `json:"executionTimeMs"`
-}
-
 // ErrorDTO represents a structured error response
 type ErrorDTO struct {
 	Code      int       `json:"code"`
@@ -52,12 +34,11 @@ type DashboardDTO struct {
 
 // WidgetDTO represents a dashboard widget
 type WidgetDTO struct {
-	ID             string                 `json:"id,omitempty"`
-	QuerySessionID string                 `json:"querySessionId"`
-	WidgetType     string                 `json:"widgetType"`
-	Title          string                 `json:"title"`
-	Config         map[string]interface{} `json:"config"`
-	Position       Position               `json:"position"`
+	ID         string                 `json:"id,omitempty"`
+	WidgetType string                 `json:"widgetType"`
+	Title      string                 `json:"title"`
+	Config     map[string]interface{} `json:"config"`
+	Position   Position               `json:"position"`
 }
 
 // LayoutItem represents a react-grid-layout item
@@ -75,25 +56,6 @@ type Position struct {
 	Y int `json:"y"`
 	W int `json:"w"`
 	H int `json:"h"`
-}
-
-// BusinessMetricDTO represents a custom business metric
-type BusinessMetricDTO struct {
-	ID           string `json:"id,omitempty"`
-	Name         string `json:"name"`
-	Description  string `json:"description,omitempty"`
-	Formula      string `json:"formula"`
-	ConnectionID string `json:"connectionId,omitempty"`
-}
-
-// FieldAliasDTO represents a field alias mapping
-type FieldAliasDTO struct {
-	ID           string `json:"id,omitempty"`
-	ConnectionID string `json:"connectionId"`
-	TableName    string `json:"tableName"`
-	ColumnName   string `json:"columnName"`
-	Alias        string `json:"alias"`
-	Description  string `json:"description,omitempty"`
 }
 
 // SystemStatusDTO represents system health
@@ -118,34 +80,12 @@ type ExportResultDTO struct {
 	FileSizeBytes int64  `json:"fileSizeBytes"`
 }
 
-// QuerySessionSummaryDTO represents a query session summary for history
-type QuerySessionSummaryDTO struct {
-	ID              string    `json:"id"`
-	NaturalLanguage string    `json:"naturalLanguage"`
-	Status          string    `json:"status"`
-	CreatedAt       time.Time `json:"createdAt"`
-}
-
 // DashboardSummaryDTO represents a dashboard summary
 type DashboardSummaryDTO struct {
 	ID          string    `json:"id"`
 	Name        string    `json:"name"`
 	Description string    `json:"description,omitempty"`
 	UpdatedAt   time.Time `json:"updatedAt"`
-}
-
-// KnowledgeDocumentDTO represents a knowledge document
-type KnowledgeDocumentDTO struct {
-	ID         string `json:"id,omitempty"`
-	Filename   string `json:"filename"`
-	ChunkCount int    `json:"chunkCount"`
-}
-
-// KnowledgeDocumentSummaryDTO represents a knowledge document summary
-type KnowledgeDocumentSummaryDTO struct {
-	ID        string    `json:"id"`
-	Filename  string    `json:"filename"`
-	CreatedAt time.Time `json:"createdAt"`
 }
 
 // LocalModelInfo represents a detected local model
@@ -160,16 +100,17 @@ type LocalModelInfo struct {
 // ModelConfigDTO represents a model configuration for frontend consumption
 // Sensitive fields (API keys) are NEVER included
 type ModelConfigDTO struct {
-	ID              string `json:"id"`
-	Name            string `json:"name"`
-	Provider        string `json:"provider"` // "remote" | "local"
-	BaseURL         string `json:"baseUrl,omitempty"`
-	ModelIdentifier string `json:"modelIdentifier"`
-	Classification  string `json:"classification"` // "free" | "paid" | "local"
-	ContextWindow   int    `json:"contextWindow"`
-	IsPreconfigured bool   `json:"isPreconfigured"`
-	IsEnabled       bool   `json:"isEnabled"`
-	RequiresAuth    bool   `json:"requiresAuth"`
+	ID              string            `json:"id"`
+	Name            string            `json:"name"`
+	Provider        string            `json:"provider"` // "remote" | "local"
+	BaseURL         string            `json:"baseUrl,omitempty"`
+	ModelIdentifier string            `json:"modelIdentifier"`
+	Classification  string            `json:"classification"` // "free" | "paid" | "local"
+	ContextWindow   int               `json:"contextWindow"`
+	IsPreconfigured bool              `json:"isPreconfigured"`
+	IsEnabled       bool              `json:"isEnabled"`
+	RequiresAuth    bool              `json:"requiresAuth"`
+	CustomHeaders   map[string]string `json:"customHeaders,omitempty"`
 }
 
 // SwitchModelResult represents the result of switching models mid-conversation

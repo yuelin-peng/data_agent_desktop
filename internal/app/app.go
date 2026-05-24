@@ -22,7 +22,6 @@ type App struct {
 
 	// Repositories
 	connectionRepo *repository.ConnectionRepository
-	queryRepo      *repository.QueryRepository
 	schemaRepo     *repository.SchemaRepository
 	modelRepo      *repository.ModelConfigRepository
 	keyring        *repository.KeyringService
@@ -70,7 +69,6 @@ func NewApp() *App {
 
 	app := &App{
 		connectionRepo: repository.NewConnectionRepository(fileDB),
-		queryRepo:      repository.NewQueryRepository(fileDB),
 		schemaRepo:     repository.NewSchemaRepository(fileDB),
 		modelRepo:      modelRepo,
 		keyring:        keyring,

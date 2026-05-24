@@ -37,18 +37,16 @@ func TestDashboardPersist(t *testing.T) {
 	// Add widgets
 	widgets := []*model.DashboardWidget{
 		{
-			ID:             "widget-p-1",
-			DashboardID:    "dash-persist-1",
-			QuerySessionID: "query-1",
-			WidgetType:     "kpi",
-			Title:          "Total Sales",
+			ID:          "widget-p-1",
+			DashboardID: "dash-persist-1",
+			WidgetType:  "kpi",
+			Title:       "Total Sales",
 		},
 		{
-			ID:             "widget-p-2",
-			DashboardID:    "dash-persist-1",
-			QuerySessionID: "query-2",
-			WidgetType:     "line",
-			Title:          "Sales Trend",
+			ID:          "widget-p-2",
+			DashboardID: "dash-persist-1",
+			WidgetType:  "line",
+			Title:       "Sales Trend",
 		},
 	}
 

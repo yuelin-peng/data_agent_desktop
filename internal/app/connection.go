@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"log"
 	"time"
 
 	"github.com/dataagent/desktop/internal/model"
@@ -62,6 +63,11 @@ func (a *App) ConnectionCreate(profile model.ConnectionProfileDTO) (model.Connec
 	if err := a.connectionRepo.Create(&entity); err != nil {
 		return model.ConnectionProfileDTO{}, model.NewError(model.ErrCodeBadGateway,
 			"Failed to save connection", err.Error())
+	}
+
+	// Also save to SQLite for chat session compatibility
+	if err := a.connectionSQLRepo.Create(&entity); err != nil {
+		log.Printf("Warning: failed to save connection to SQLite: %v", err)
 	}
 
 	return profileToDTO(entity), nil

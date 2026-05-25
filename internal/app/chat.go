@@ -11,10 +11,11 @@ import (
 
 // ChatBindings provides Wails bindings for chat session management
 type ChatBindings struct {
-	sessionRepo    *repository.ChatSessionRepository
-	messageRepo    *repository.ChatMessageRepository
-	connectionRepo *repository.ConnectionSQLiteRepository
-	auditRepo      *repository.AuditLogRepository
+	sessionRepo        *repository.ChatSessionRepository
+	messageRepo        *repository.ChatMessageRepository
+	connectionRepo     *repository.ConnectionSQLiteRepository
+	connectionFileRepo *repository.ConnectionRepository
+	auditRepo          *repository.AuditLogRepository
 }
 
 // NewChatBindings creates a new chat bindings instance
@@ -22,13 +23,15 @@ func NewChatBindings(
 	sessionRepo *repository.ChatSessionRepository,
 	messageRepo *repository.ChatMessageRepository,
 	connectionRepo *repository.ConnectionSQLiteRepository,
+	connectionFileRepo *repository.ConnectionRepository,
 	auditRepo *repository.AuditLogRepository,
 ) *ChatBindings {
 	return &ChatBindings{
-		sessionRepo:    sessionRepo,
-		messageRepo:    messageRepo,
-		connectionRepo: connectionRepo,
-		auditRepo:      auditRepo,
+		sessionRepo:        sessionRepo,
+		messageRepo:        messageRepo,
+		connectionRepo:     connectionRepo,
+		connectionFileRepo: connectionFileRepo,
+		auditRepo:          auditRepo,
 	}
 }
 
@@ -44,11 +47,23 @@ func (c *ChatBindings) SearchSessions(query string) ([]model.ChatSession, error)
 
 // CreateSession creates a new chat session
 func (c *ChatBindings) CreateSession(connectionID, firstMessage string) (*model.ChatSession, error) {
-	// Validate connection exists
+	// Validate connection exists (SQLite first, then FileDB fallback)
 	if _, err := c.connectionRepo.Get(connectionID); err != nil {
-		return nil, model.NewError(model.ErrCodeInvalidConnection,
-			"Cannot create session: the selected database connection is invalid or no longer exists.",
-			"Connection ID: "+connectionID)
+		// Connection not in SQLite — try FileDB and sync if found
+		if c.connectionFileRepo != nil {
+			if fileConn, err := c.connectionFileRepo.Get(connectionID); err == nil {
+				// Sync to SQLite for future use
+				_ = c.connectionRepo.Create(fileConn)
+			} else {
+				return nil, model.NewError(model.ErrCodeInvalidConnection,
+					"Cannot create session: the selected database connection is invalid or no longer exists.",
+					"Connection ID: "+connectionID)
+			}
+		} else {
+			return nil, model.NewError(model.ErrCodeInvalidConnection,
+				"Cannot create session: the selected database connection is invalid or no longer exists.",
+				"Connection ID: "+connectionID)
+		}
 	}
 
 	name := chat.GenerateSessionName(firstMessage)

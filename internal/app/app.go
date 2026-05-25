@@ -136,7 +136,7 @@ func NewApp() *App {
 	}
 
 	// Initialize new bindings
-	app.chatBindings = NewChatBindings(chatSessionRepo, chatMessageRepo, connectionSQLRepo, auditLogRepo)
+	app.chatBindings = NewChatBindings(chatSessionRepo, chatMessageRepo, connectionSQLRepo, app.connectionRepo, auditLogRepo)
 	app.settingsBindings = NewSettingsBindings(configFileRepo)
 	app.exportBindings = NewExportBindings(chatSessionRepo, chatMessageRepo, connectionSQLRepo, configFileRepo, auditLogRepo)
 

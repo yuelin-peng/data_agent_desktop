@@ -431,10 +431,11 @@ export function SearchSessions(query) {
  * @param {string} role
  * @param {string} content
  * @param {string} modelID
+ * @param {string} metadata
  * @returns {$CancellablePromise<model$0.ChatMessage | null>}
  */
-export function SendMessage(sessionID, role, content, modelID) {
-    return $Call.ByID(2883233506, sessionID, role, content, modelID).then(/** @type {($result: any) => any} */(($result) => {
+export function SendMessage(sessionID, role, content, modelID, metadata) {
+    return $Call.ByID(2883233506, sessionID, role, content, modelID, metadata).then(/** @type {($result: any) => any} */(($result) => {
         return $$createType26($result);
     }));
 }

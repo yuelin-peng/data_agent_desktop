@@ -21,7 +21,8 @@ type ChatMessage struct {
 	Content   string    `json:"content"`
 	ModelID   *string   `json:"modelId,omitempty"`
 	Timestamp time.Time `json:"timestamp"`
-	Sequence  int       `json:"sequence"` // For ordering preservation during export/import
+	Sequence  int       `json:"sequence"`           // For ordering preservation during export/import
+	Metadata  string    `json:"metadata,omitempty"` // JSON-encoded extra data (SQL, results, pipeline state)
 }
 
 // SessionGroup represents a Level 1 organizational unit

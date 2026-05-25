@@ -20,8 +20,8 @@ func NewChatMessageRepository(db *sql.DB) *ChatMessageRepository {
 // Create inserts a new chat message
 func (r *ChatMessageRepository) Create(msg *model.ChatMessage) error {
 	_, err := r.db.Exec(
-		"INSERT INTO chat_messages (id, session_id, role, content, model_id, timestamp, sequence) VALUES (?, ?, ?, ?, ?, ?, ?)",
-		msg.ID, msg.SessionID, msg.Role, msg.Content, msg.ModelID, msg.Timestamp, msg.Sequence,
+		"INSERT INTO chat_messages (id, session_id, role, content, model_id, timestamp, sequence, metadata) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+		msg.ID, msg.SessionID, msg.Role, msg.Content, msg.ModelID, msg.Timestamp, msg.Sequence, msg.Metadata,
 	)
 	if err != nil && IsDiskFullError(err) {
 		return fmt.Errorf("disk full: unable to save message. Please free up disk space and try again")
@@ -32,7 +32,7 @@ func (r *ChatMessageRepository) Create(msg *model.ChatMessage) error {
 // ListBySession returns messages for a session with pagination (lazy loading)
 func (r *ChatMessageRepository) ListBySession(sessionID string, offset, limit int) ([]model.ChatMessage, error) {
 	rows, err := r.db.Query(
-		"SELECT id, session_id, role, content, model_id, timestamp, sequence FROM chat_messages WHERE session_id = ? ORDER BY sequence ASC LIMIT ? OFFSET ?",
+		"SELECT id, session_id, role, content, model_id, timestamp, sequence, metadata FROM chat_messages WHERE session_id = ? ORDER BY sequence ASC LIMIT ? OFFSET ?",
 		sessionID, limit, offset,
 	)
 	if err != nil {
@@ -44,11 +44,15 @@ func (r *ChatMessageRepository) ListBySession(sessionID string, offset, limit in
 	for rows.Next() {
 		var m model.ChatMessage
 		var modelID sql.NullString
-		if err := rows.Scan(&m.ID, &m.SessionID, &m.Role, &m.Content, &modelID, &m.Timestamp, &m.Sequence); err != nil {
+		var metadata sql.NullString
+		if err := rows.Scan(&m.ID, &m.SessionID, &m.Role, &m.Content, &modelID, &m.Timestamp, &m.Sequence, &metadata); err != nil {
 			return nil, err
 		}
 		if modelID.Valid {
 			m.ModelID = &modelID.String
+		}
+		if metadata.Valid {
+			m.Metadata = metadata.String
 		}
 		messages = append(messages, m)
 	}

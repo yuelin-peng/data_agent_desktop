@@ -80,6 +80,7 @@ func NewApp() *App {
 	// Run migrations
 	migrations := []repository.Migration{
 		{Version: "001", SQL: getInitialSchemaSQL()},
+		{Version: "002", SQL: getAddMessageMetadataSQL()},
 	}
 	if err := sqliteDB.Migrate(migrations); err != nil {
 		panic("failed to run database migrations: " + err.Error())
@@ -218,6 +219,11 @@ func getInitialSchemaSQL() string {
 	CREATE INDEX IF NOT EXISTS idx_messages_session ON chat_messages(session_id);
 	CREATE INDEX IF NOT EXISTS idx_messages_sequence ON chat_messages(session_id, sequence);
 	CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at);`
+}
+
+// getAddMessageMetadataSQL returns the migration to add metadata column to chat_messages
+func getAddMessageMetadataSQL() string {
+	return `ALTER TABLE chat_messages ADD COLUMN metadata TEXT;`
 }
 
 // migrateConnectionsIfNeeded migrates FileDB connections to SQLite on first run
@@ -460,8 +466,8 @@ func (a *App) GetSessionMessages(sessionID string, offset, limit int) ([]model.C
 }
 
 // SendMessage adds a message to a session
-func (a *App) SendMessage(sessionID, role, content, modelID string) (*model.ChatMessage, error) {
-	return a.chatBindings.SendMessage(sessionID, role, content, modelID)
+func (a *App) SendMessage(sessionID, role, content, modelID, metadata string) (*model.ChatMessage, error) {
+	return a.chatBindings.SendMessage(sessionID, role, content, modelID, metadata)
 }
 
 // DeleteSession soft-deletes a session

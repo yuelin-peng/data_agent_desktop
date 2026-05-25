@@ -134,6 +134,14 @@ export class ChatMessage {
              */
             this["sequence"] = 0;
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * JSON-encoded extra data (SQL, results, pipeline state)
+             * @member
+             * @type {string | undefined}
+             */
+            this["metadata"] = undefined;
+        }
 
         Object.assign(this, $$source);
     }

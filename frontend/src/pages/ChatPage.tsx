@@ -179,13 +179,7 @@ export const ChatPage: React.FC = () => {
       setActiveMessages(messageList)
 
       // Sync local messages state with stored messages
-      const restoredMessages: ChatMessage[] = messageList.map((m: any) => ({
-        id: m.id || m.ID,
-        role: (m.role || m.Role || 'assistant') as 'user' | 'assistant' | 'system',
-        content: m.content || m.Content || '',
-        createdAt: new Date(m.timestamp || m.Timestamp).getTime() || Date.now(),
-        modelConfigId: m.modelId || m.ModelID
-      }))
+      const restoredMessages: ChatMessage[] = messageList.map((m: any) => parseMessageMetadata(m))
       setMessages(restoredMessages)
 
       // Load draft if exists
@@ -223,13 +217,7 @@ export const ChatPage: React.FC = () => {
       setActiveMessages(messageList)
 
       // Sync local messages state
-      const restoredMessages: ChatMessage[] = messageList.map((m: any) => ({
-        id: m.id || m.ID,
-        role: (m.role || m.Role || 'assistant') as 'user' | 'assistant' | 'system',
-        content: m.content || m.Content || '',
-        createdAt: new Date(m.timestamp || m.Timestamp).getTime() || Date.now(),
-        modelConfigId: m.modelId || m.ModelID
-      }))
+      const restoredMessages: ChatMessage[] = messageList.map((m: any) => parseMessageMetadata(m))
       setMessages(restoredMessages)
 
       // Load draft if exists
@@ -244,6 +232,31 @@ export const ChatPage: React.FC = () => {
     } catch (err) {
       console.error('Failed to select session:', err)
     }
+  }
+
+  // Parse message metadata to reconstruct full UI state (SQL, results, pipeline)
+  const parseMessageMetadata = (m: any): ChatMessage => {
+    const base: ChatMessage = {
+      id: m.id || m.ID,
+      role: (m.role || m.Role || 'assistant') as 'user' | 'assistant' | 'system',
+      content: m.content || m.Content || '',
+      createdAt: new Date(m.timestamp || m.Timestamp).getTime() || Date.now(),
+      modelConfigId: m.modelId || m.ModelID
+    }
+    if (m.metadata || m.Metadata) {
+      try {
+        const meta = JSON.parse(m.metadata || m.Metadata)
+        if (meta.sql) base.sql = meta.sql
+        if (meta.result) base.result = meta.result
+        if (meta.pipelineSteps) base.pipelineSteps = meta.pipelineSteps
+        if (meta.discoveredTables) base.discoveredTables = meta.discoveredTables
+        if (meta.generatedSQL) base.generatedSQL = meta.generatedSQL
+        if (meta.currentError) base.currentError = meta.currentError
+      } catch {
+        // ignore invalid metadata
+      }
+    }
+    return base
   }
 
   const handleCreateSession = async () => {
@@ -321,13 +334,7 @@ export const ChatPage: React.FC = () => {
         const messageList = msgs || []
         setActiveMessages(messageList)
 
-        const restoredMessages: ChatMessage[] = messageList.map((m: any) => ({
-          id: m.id || m.ID,
-          role: (m.role || m.Role || 'assistant') as 'user' | 'assistant' | 'system',
-          content: m.content || m.Content || '',
-          createdAt: new Date(m.timestamp || m.Timestamp).getTime() || Date.now(),
-          modelConfigId: m.modelId || m.ModelID
-        }))
+        const restoredMessages: ChatMessage[] = messageList.map((m: any) => parseMessageMetadata(m))
         setMessages(restoredMessages)
         activeSessionRef.current = existingSession.id
       } catch (err) {
@@ -349,7 +356,7 @@ export const ChatPage: React.FC = () => {
     }
   }
 
-  const processEvents = (events: any[]) => {
+  const processEvents = async (events: any[]) => {
     for (const data of events) {
       if (data.session_id !== activeSessionRef.current) continue
 
@@ -378,12 +385,27 @@ export const ChatPage: React.FC = () => {
           updatePipelineStage('result', `${result?.rows?.length || 0} rows`)
           const rowCount = result?.rows?.length || 0
           const executionTime = result?.execution_time_ms || 0
+          const assistantContent = `Query executed successfully in ${executionTime}ms. Found ${rowCount} result${rowCount !== 1 ? 's' : ''}.`
+          const metadata = JSON.stringify({
+            sql: generatedSQLRef.current,
+            result,
+            pipelineSteps: pipelineStepsRef.current,
+            discoveredTables: discoveredTablesRef.current,
+            generatedSQL: generatedSQLRef.current,
+            currentError: currentErrorRef.current
+          })
+          // Persist assistant response to database
+          try {
+            await App.SendMessage(activeSessionRef.current, 'assistant', assistantContent, '', metadata)
+          } catch (err: any) {
+            console.error('Failed to save assistant response:', err)
+          }
           setMessages(prev => [
             ...prev,
             {
               id: crypto.randomUUID(),
               role: 'assistant',
-              content: `Query executed successfully in ${executionTime}ms. Found ${rowCount} result${rowCount !== 1 ? 's' : ''}.`,
+              content: assistantContent,
               sql: generatedSQLRef.current,
               result,
               createdAt: Date.now(),
@@ -408,12 +430,25 @@ export const ChatPage: React.FC = () => {
           setIsProcessing(false)
           setCurrentError(`${errorMsg}${errorDetail ? `: ${errorDetail}` : ''}`)
           updatePipelineStage('error', errorMsg, true)
+          const errorContent = `Error: ${errorMsg}${errorDetail ? ` (${errorDetail})` : ''}`
+          const metadata = JSON.stringify({
+            pipelineSteps: pipelineStepsRef.current,
+            discoveredTables: discoveredTablesRef.current,
+            generatedSQL: generatedSQLRef.current,
+            currentError: `${errorMsg}${errorDetail ? `: ${errorDetail}` : ''}`
+          })
+          // Persist error response to database
+          try {
+            await App.SendMessage(activeSessionRef.current, 'assistant', errorContent, '', metadata)
+          } catch (err: any) {
+            console.error('Failed to save error response:', err)
+          }
           setMessages(prev => [
             ...prev,
             {
               id: crypto.randomUUID(),
               role: 'system',
-              content: `Error: ${errorMsg}${errorDetail ? ` (${errorDetail})` : ''}`,
+              content: errorContent,
               createdAt: Date.now(),
               pipelineSteps: [...pipelineStepsRef.current],
               discoveredTables: [...discoveredTablesRef.current],
@@ -434,7 +469,7 @@ export const ChatPage: React.FC = () => {
       try {
         const [events, isDone] = await App.Text2SqlPollEvents(sessionId)
         if (events && events.length > 0) {
-          processEvents(events)
+          await processEvents(events)
         }
         if (isDone) {
           if (pollIntervalRef.current) clearInterval(pollIntervalRef.current)
@@ -604,8 +639,7 @@ export const ChatPage: React.FC = () => {
 
     // Save message to database
     try {
-      // @ts-ignore
-      await App.SendMessage(sessionId, 'user', input.trim(), '')
+      await App.SendMessage(sessionId, 'user', input.trim(), '', '')
     } catch (err: any) {
       console.error('Failed to save message:', err)
     }

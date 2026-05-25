@@ -112,7 +112,7 @@ func (c *ChatBindings) GetSessionMessages(sessionID string, offset, limit int) (
 }
 
 // SendMessage adds a message to a session
-func (c *ChatBindings) SendMessage(sessionID, role, content, modelID string) (*model.ChatMessage, error) {
+func (c *ChatBindings) SendMessage(sessionID, role, content, modelID, metadata string) (*model.ChatMessage, error) {
 	seq, err := c.messageRepo.GetNextSequence(sessionID)
 	if err != nil {
 		return nil, model.NewError(model.ErrCodeMessageSaveFailed,
@@ -127,6 +127,7 @@ func (c *ChatBindings) SendMessage(sessionID, role, content, modelID string) (*m
 		Content:   content,
 		Timestamp: time.Now(),
 		Sequence:  seq,
+		Metadata:  metadata,
 	}
 
 	if modelID != "" {

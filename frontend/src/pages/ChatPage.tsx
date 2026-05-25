@@ -370,12 +370,14 @@ export const ChatPage: React.FC = () => {
         case 'tables': {
           const tables = data.payload?.tables || []
           setDiscoveredTables(tables)
+          discoveredTablesRef.current = tables
           updatePipelineStage('tables', `Found ${tables.length} relevant tables`)
           break
         }
         case 'sql': {
           const sql = data.payload?.sql || ''
           setGeneratedSQL(sql)
+          generatedSQLRef.current = sql
           updatePipelineStage('sql', 'SQL generated')
           break
         }
@@ -427,15 +429,17 @@ export const ChatPage: React.FC = () => {
         case 'error': {
           const errorMsg = data.payload?.message || 'Unknown error'
           const errorDetail = data.payload?.detail || ''
+          const fullError = `${errorMsg}${errorDetail ? `: ${errorDetail}` : ''}`
           setIsProcessing(false)
-          setCurrentError(`${errorMsg}${errorDetail ? `: ${errorDetail}` : ''}`)
+          setCurrentError(fullError)
+          currentErrorRef.current = fullError
           updatePipelineStage('error', errorMsg, true)
-          const errorContent = `Error: ${errorMsg}${errorDetail ? ` (${errorDetail})` : ''}`
+          const errorContent = `Error: ${fullError}`
           const metadata = JSON.stringify({
             pipelineSteps: pipelineStepsRef.current,
             discoveredTables: discoveredTablesRef.current,
             generatedSQL: generatedSQLRef.current,
-            currentError: `${errorMsg}${errorDetail ? `: ${errorDetail}` : ''}`
+            currentError: fullError
           })
           // Persist error response to database
           try {
@@ -564,6 +568,7 @@ export const ChatPage: React.FC = () => {
           steps[idx] = { ...step, status: 'active' }
         }
       })
+      pipelineStepsRef.current = steps
       return steps
     })
   }

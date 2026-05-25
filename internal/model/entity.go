@@ -19,24 +19,43 @@ type ConnectionProfile struct {
 
 // Dashboard represents a saved dashboard
 type Dashboard struct {
-	ID          string
-	Name        string
-	Description string
-	LayoutJSON  string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
+	ID                         string
+	Name                       string
+	Description                string
+	ConnectionID               string
+	LayoutJSON                 string
+	AutoRefreshEnabled         bool
+	AutoRefreshIntervalSeconds int
+	CreatedAt                  time.Time
+	UpdatedAt                  time.Time
+	DeletedAt                  *time.Time
 }
 
-// DashboardWidget represents a widget in a dashboard
-type DashboardWidget struct {
-	ID         string
-	DashboardID string
-	WidgetType string
-	Title      string
-	ConfigJSON string
+// PinnedChart represents a SQL query pinned as a chart on a dashboard
+type PinnedChart struct {
+	ID           string
+	DashboardID  string
+	MessageID    string
+	Title        string
+	ChartType    string
+	SQLQuery     string
+	ConfigJSON   string
 	PositionJSON string
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+}
+
+// DashboardInput represents a global filter control on a dashboard
+type DashboardInput struct {
+	ID           string
+	DashboardID  string
+	FieldName    string
+	InputType    string
+	Label        string
+	DefaultValue string
+	ConfigJSON   string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 // AuditLog represents a security audit log entry

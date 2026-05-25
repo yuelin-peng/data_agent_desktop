@@ -2,12 +2,12 @@
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan:
 
-- Implementation Plan: `specs/012-optimize-ui-storage/plan.md`
-- Feature Specification: `specs/012-optimize-ui-storage/spec.md`
-- Data Model: `specs/012-optimize-ui-storage/data-model.md`
-- Research: `specs/012-optimize-ui-storage/research.md`
-- Quickstart: `specs/012-optimize-ui-storage/quickstart.md`
-- Contracts: `specs/012-optimize-ui-storage/contracts/`
+- Implementation Plan: `specs/013-chat-dashboard-integration/plan.md`
+- Feature Specification: `specs/013-chat-dashboard-integration/spec.md`
+- Data Model: `specs/013-chat-dashboard-integration/data-model.md`
+- Research: `specs/013-chat-dashboard-integration/research.md`
+- Quickstart: `specs/013-chat-dashboard-integration/quickstart.md`
+- Contracts: `specs/013-chat-dashboard-integration/contracts/`
 <!-- SPECKIT END -->
 
 ## Patterns & Conventions (Updated 2026-05-24)

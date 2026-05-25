@@ -5,43 +5,57 @@ import (
 	"github.com/dataagent/desktop/internal/repository"
 )
 
+// AuditLogger logs security-relevant events
+type AuditLogger interface {
+	LogEvent(eventType string, details map[string]interface{}) error
+}
+
 // Service handles dashboard business logic
 type Service struct {
-	dashboardRepo *repository.DashboardRepository
-	widgetRepo    *repository.WidgetRepository
+	dashboardRepo *repository.DashboardSQLiteRepository
+	auditLogger   AuditLogger
 }
 
 // NewService creates a new dashboard service
-func NewService(dashboardRepo *repository.DashboardRepository, widgetRepo *repository.WidgetRepository) *Service {
+func NewService(dashboardRepo *repository.DashboardSQLiteRepository, auditLogger AuditLogger) *Service {
 	return &Service{
 		dashboardRepo: dashboardRepo,
-		widgetRepo:    widgetRepo,
+		auditLogger:   auditLogger,
 	}
 }
 
-// List returns all dashboards
-func (s *Service) List() ([]model.Dashboard, error) {
-	return s.dashboardRepo.List()
+// List returns all dashboards for a connection
+func (s *Service) List(connectionID string) ([]model.Dashboard, error) {
+	return s.dashboardRepo.ListByConnection(connectionID)
 }
 
-// Get returns a dashboard with widgets
-func (s *Service) Get(id string) (*model.Dashboard, []model.DashboardWidget, error) {
+// Get returns a dashboard with charts
+func (s *Service) Get(id string) (*model.Dashboard, []model.PinnedChart, error) {
 	dashboard, err := s.dashboardRepo.Get(id)
 	if err != nil {
 		return nil, nil, err
 	}
-	
-	widgets, err := s.widgetRepo.GetByDashboard(id)
+
+	charts, err := s.dashboardRepo.GetCharts(id)
 	if err != nil {
 		return nil, nil, err
 	}
-	
-	return dashboard, widgets, nil
+
+	return dashboard, charts, nil
 }
 
-// Create creates a new dashboard
+// Create creates a new dashboard and logs the action
 func (s *Service) Create(dashboard *model.Dashboard) error {
-	return s.dashboardRepo.Create(dashboard)
+	if err := s.dashboardRepo.Create(dashboard); err != nil {
+		return err
+	}
+	if s.auditLogger != nil {
+		s.auditLogger.LogEvent("dashboard_created", map[string]interface{}{
+			"dashboard_id": dashboard.ID,
+			"name":         dashboard.Name,
+		})
+	}
+	return nil
 }
 
 // Update updates a dashboard
@@ -49,20 +63,35 @@ func (s *Service) Update(dashboard *model.Dashboard) error {
 	return s.dashboardRepo.Update(dashboard)
 }
 
-// Delete deletes a dashboard and its widgets
+// Delete soft-deletes a dashboard and logs the action
 func (s *Service) Delete(id string) error {
-	if err := s.widgetRepo.DeleteByDashboard(id); err != nil {
+	if err := s.dashboardRepo.SoftDelete(id); err != nil {
 		return err
 	}
-	return s.dashboardRepo.Delete(id)
+	if s.auditLogger != nil {
+		s.auditLogger.LogEvent("dashboard_deleted", map[string]interface{}{
+			"dashboard_id": id,
+		})
+	}
+	return nil
 }
 
-// AddWidget adds a widget to a dashboard
-func (s *Service) AddWidget(widget *model.DashboardWidget) error {
-	return s.widgetRepo.Create(widget)
+// AddChart adds a chart to a dashboard and logs the action
+func (s *Service) AddChart(chart *model.PinnedChart) error {
+	if err := s.dashboardRepo.PinChart(chart); err != nil {
+		return err
+	}
+	if s.auditLogger != nil {
+		s.auditLogger.LogEvent("chart_pinned", map[string]interface{}{
+			"chart_id":     chart.ID,
+			"dashboard_id": chart.DashboardID,
+			"chart_type":   chart.ChartType,
+		})
+	}
+	return nil
 }
 
-// RemoveWidget removes a widget from a dashboard
-func (s *Service) RemoveWidget(widgetID string) error {
-	return s.widgetRepo.Delete(widgetID)
+// RemoveChart removes a chart from a dashboard
+func (s *Service) RemoveChart(chartID string) error {
+	return s.dashboardRepo.UnpinChart(chartID)
 }

@@ -166,6 +166,16 @@ func (c *ChatBindings) RenameSession(id, name string) error {
 	return c.sessionRepo.UpdateName(id, name)
 }
 
+// GetSessionDraft retrieves the draft content for a session
+func (c *ChatBindings) GetSessionDraft(sessionID string) (string, error) {
+	return c.sessionRepo.GetDraft(sessionID)
+}
+
+// SaveSessionDraft persists draft content for a session
+func (c *ChatBindings) SaveSessionDraft(sessionID, draft string) error {
+	return c.sessionRepo.SaveDraft(sessionID, draft)
+}
+
 // HasConnections checks if any connections exist
 func (c *ChatBindings) HasConnections() (bool, error) {
 	connections, err := c.connectionRepo.List()

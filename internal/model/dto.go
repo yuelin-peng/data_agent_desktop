@@ -113,6 +113,14 @@ type ModelConfigDTO struct {
 	CustomHeaders   map[string]string `json:"customHeaders,omitempty"`
 }
 
+// ExtractedFieldDTO represents an LLM-extracted field for dashboard inputs
+type ExtractedFieldDTO struct {
+	Field      string `json:"field"`
+	Type       string `json:"type"`
+	Reason     string `json:"reason"`
+	Confidence string `json:"confidence"`
+}
+
 // SwitchModelResult represents the result of switching models mid-conversation
 type SwitchModelResult struct {
 	Success       bool   `json:"success"`

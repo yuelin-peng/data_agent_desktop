@@ -11,6 +11,7 @@ type ChatSession struct {
 	CreatedAt      time.Time  `json:"createdAt"`
 	DeletedAt      *time.Time `json:"deletedAt,omitempty"`
 	MessageCount   int        `json:"messageCount"`
+	DraftContent   string     `json:"draftContent,omitempty"`
 }
 
 // ChatMessage represents a single message within a session

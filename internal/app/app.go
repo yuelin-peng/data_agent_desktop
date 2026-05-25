@@ -2,7 +2,9 @@ package app
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -38,9 +40,10 @@ type App struct {
 	auditLogRepo      *repository.AuditLogRepository
 
 	// New Bindings
-	chatBindings     *ChatBindings
-	settingsBindings *SettingsBindings
-	exportBindings   *ExportBindings
+	chatBindings      *ChatBindings
+	settingsBindings  *SettingsBindings
+	exportBindings    *ExportBindings
+	dashboardBindings *DashboardBindings
 
 	// Services
 	executor  *db.Executor
@@ -81,6 +84,7 @@ func NewApp() *App {
 	migrations := []repository.Migration{
 		{Version: "001", SQL: getInitialSchemaSQL()},
 		{Version: "002", SQL: getAddMessageMetadataSQL()},
+		{Version: "003", SQL: getChatDashboardIntegrationSQL()},
 	}
 	if err := sqliteDB.Migrate(migrations); err != nil {
 		panic("failed to run database migrations: " + err.Error())
@@ -94,6 +98,7 @@ func NewApp() *App {
 	chatMessageRepo := repository.NewChatMessageRepository(sqliteDB.DB())
 	connectionSQLRepo := repository.NewConnectionSQLiteRepository(sqliteDB.DB())
 	auditLogRepo := repository.NewAuditLogRepository(sqliteDB.DB())
+	dashboardRepo := repository.NewDashboardSQLiteRepository(sqliteDB.DB())
 
 	// Initialize config file repository
 	configPath := filepath.Join(dataDir, "config.json")
@@ -140,6 +145,7 @@ func NewApp() *App {
 	app.chatBindings = NewChatBindings(chatSessionRepo, chatMessageRepo, connectionSQLRepo, app.connectionRepo, auditLogRepo)
 	app.settingsBindings = NewSettingsBindings(configFileRepo)
 	app.exportBindings = NewExportBindings(chatSessionRepo, chatMessageRepo, connectionSQLRepo, configFileRepo, auditLogRepo)
+	app.dashboardBindings = NewDashboardBindings(dashboardRepo, app)
 
 	// Migrate FileDB connections to SQLite on first run
 	app.migrateConnectionsIfNeeded(fileDB, connectionSQLRepo, keyring)
@@ -224,6 +230,50 @@ func getInitialSchemaSQL() string {
 // getAddMessageMetadataSQL returns the migration to add metadata column to chat_messages
 func getAddMessageMetadataSQL() string {
 	return `ALTER TABLE chat_messages ADD COLUMN metadata TEXT;`
+}
+
+// getChatDashboardIntegrationSQL returns the migration for feature 013
+func getChatDashboardIntegrationSQL() string {
+	return `ALTER TABLE chat_sessions ADD COLUMN draft_content TEXT;
+	CREATE TABLE IF NOT EXISTS dashboards (
+		id TEXT PRIMARY KEY,
+		name TEXT NOT NULL,
+		description TEXT,
+		connection_id TEXT NOT NULL,
+		layout_json TEXT NOT NULL DEFAULT '[]',
+		auto_refresh_enabled BOOLEAN NOT NULL DEFAULT 0,
+		auto_refresh_interval_seconds INTEGER NOT NULL DEFAULT 30,
+		created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+		updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+		deleted_at TIMESTAMP
+	);
+	CREATE INDEX IF NOT EXISTS idx_dashboards_connection ON dashboards(connection_id);
+	CREATE INDEX IF NOT EXISTS idx_dashboards_deleted ON dashboards(deleted_at) WHERE deleted_at IS NULL;
+	CREATE TABLE IF NOT EXISTS pinned_charts (
+		id TEXT PRIMARY KEY,
+		dashboard_id TEXT NOT NULL,
+		message_id TEXT NOT NULL,
+		title TEXT NOT NULL,
+		chart_type TEXT NOT NULL CHECK(chart_type IN ('bar','line','area','pie','table','metric','scatter')),
+		sql_query TEXT NOT NULL,
+		config_json TEXT NOT NULL DEFAULT '{}',
+		position_json TEXT NOT NULL DEFAULT '{}',
+		created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+		updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+	);
+	CREATE INDEX IF NOT EXISTS idx_charts_dashboard ON pinned_charts(dashboard_id);
+	CREATE TABLE IF NOT EXISTS dashboard_inputs (
+		id TEXT PRIMARY KEY,
+		dashboard_id TEXT NOT NULL,
+		field_name TEXT NOT NULL,
+		input_type TEXT NOT NULL CHECK(input_type IN ('dropdown','date')),
+		label TEXT NOT NULL,
+		default_value TEXT,
+		config_json TEXT NOT NULL DEFAULT '{}',
+		created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+		updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+	);
+	CREATE INDEX IF NOT EXISTS idx_inputs_dashboard ON dashboard_inputs(dashboard_id);`
 }
 
 // migrateConnectionsIfNeeded migrates FileDB connections to SQLite on first run
@@ -527,4 +577,142 @@ func (a *App) ExportData(outputDir string) (*chat.ExportResult, error) {
 // ImportData imports data from a ZIP file
 func (a *App) ImportData(zipPath string) (*chat.ImportResult, error) {
 	return a.exportBindings.ImportData(zipPath)
+}
+
+// ==================== Query Execution ====================
+
+// ExecuteSQL executes a SQL query against a connection
+func (a *App) ExecuteSQL(connectionID, query string) (*model.QueryResult, error) {
+	conn, err := a.connectionSQLRepo.Get(connectionID)
+	if err != nil {
+		// Fallback to FileDB
+		conn, err = a.connectionRepo.Get(connectionID)
+		if err != nil {
+			return nil, fmt.Errorf("connection not found: %w", err)
+		}
+	}
+
+	password, err := a.keyring.Get(conn.KeyringKey)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get password: %w", err)
+	}
+
+	dsn := buildDSN(*conn, password)
+
+	dbConn, err := sql.Open(conn.DbType, dsn)
+	if err != nil {
+		return nil, fmt.Errorf("failed to open database: %w", err)
+	}
+	defer dbConn.Close()
+
+	if err := dbConn.Ping(); err != nil {
+		return nil, fmt.Errorf("failed to connect to database: %w", err)
+	}
+
+	rows, err := a.executor.Execute(dbConn, query)
+	if err != nil {
+		return nil, fmt.Errorf("query execution failed: %w", err)
+	}
+	defer rows.Close()
+
+	columns, err := rows.Columns()
+	if err != nil {
+		return nil, err
+	}
+
+	var result [][]interface{}
+	for rows.Next() {
+		values := make([]interface{}, len(columns))
+		valuePtrs := make([]interface{}, len(columns))
+		for i := range values {
+			valuePtrs[i] = &values[i]
+		}
+		if err := rows.Scan(valuePtrs...); err != nil {
+			return nil, err
+		}
+		result = append(result, values)
+	}
+
+	return &model.QueryResult{
+		Columns:  columns,
+		Rows:     result,
+		RowCount: len(result),
+	}, rows.Err()
+}
+
+// ==================== Dashboard Bindings ====================
+
+// CreateDashboard creates a new dashboard
+func (a *App) CreateDashboard(name, description, connectionID string) (*model.Dashboard, error) {
+	return a.dashboardBindings.CreateDashboard(name, description, connectionID)
+}
+
+// ListDashboards returns all dashboards for a connection
+func (a *App) ListDashboards(connectionID string) ([]model.Dashboard, error) {
+	return a.dashboardBindings.ListDashboards(connectionID)
+}
+
+// GetDashboard retrieves a dashboard by ID
+func (a *App) GetDashboard(id string) (*model.DashboardDTO, error) {
+	return a.dashboardBindings.GetDashboard(id)
+}
+
+// UpdateDashboard updates a dashboard
+func (a *App) UpdateDashboard(id, name, description string) error {
+	return a.dashboardBindings.UpdateDashboard(id, name, description)
+}
+
+// DeleteDashboard deletes a dashboard
+func (a *App) DeleteDashboard(id string) error {
+	return a.dashboardBindings.DeleteDashboard(id)
+}
+
+// PinSQLToDashboard pins a SQL query to a dashboard
+func (a *App) PinSQLToDashboard(dashboardID, messageID, title, chartType, sqlQuery string, config map[string]interface{}) (*model.PinnedChart, error) {
+	return a.dashboardBindings.PinSQLToDashboard(dashboardID, messageID, title, chartType, sqlQuery, config)
+}
+
+// UnpinChart removes a chart from a dashboard
+func (a *App) UnpinChart(chartID string) error {
+	return a.dashboardBindings.UnpinChart(chartID)
+}
+
+// UpdateDashboardLayout updates dashboard layout
+func (a *App) UpdateDashboardLayout(dashboardID string, layout []model.LayoutItem) error {
+	return a.dashboardBindings.UpdateDashboardLayout(dashboardID, layout)
+}
+
+// GetDashboardCharts returns charts for a dashboard
+func (a *App) GetDashboardCharts(dashboardID string) ([]model.PinnedChart, error) {
+	return a.dashboardBindings.GetDashboardCharts(dashboardID)
+}
+
+// ExecuteChartQuery executes a chart query
+func (a *App) ExecuteChartQuery(chartID string) (*model.QueryResult, error) {
+	return a.dashboardBindings.ExecuteChartQuery(chartID)
+}
+
+// SaveDashboardInputs saves dashboard inputs
+func (a *App) SaveDashboardInputs(dashboardID string, inputs []model.DashboardInput) error {
+	return a.dashboardBindings.SaveDashboardInputs(dashboardID, inputs)
+}
+
+// GetDashboardInputs returns dashboard inputs
+func (a *App) GetDashboardInputs(dashboardID string) ([]model.DashboardInput, error) {
+	return a.dashboardBindings.GetDashboardInputs(dashboardID)
+}
+
+// SetAutoRefresh sets auto-refresh for a dashboard
+func (a *App) SetAutoRefresh(dashboardID string, enabled bool, intervalSeconds int) error {
+	return a.dashboardBindings.SetAutoRefresh(dashboardID, enabled, intervalSeconds)
+}
+
+// ExtractInputFields extracts potential input fields from a SQL query
+func (a *App) ExtractInputFields(sqlQuery string) ([]model.ExtractedFieldDTO, error) {
+	return a.dashboardBindings.ExtractInputFields(sqlQuery)
+}
+
+// UpdateChartType updates the chart type of a pinned chart
+func (a *App) UpdateChartType(chartID, chartType string) error {
+	return a.dashboardBindings.UpdateChartType(chartID, chartType)
 }

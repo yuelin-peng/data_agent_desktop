@@ -29,6 +29,9 @@ interface PipelineStep {
   detail?: string
 }
 
+const ACTIVE_SESSION_KEY = 'chat:activeSessionId'
+const ACTIVE_CONNECTION_KEY = 'chat:activeConnectionId'
+
 export const ChatPage: React.FC = () => {
   const [input, setInput] = useState('')
   const [messages, setMessages] = useState<ChatMessage[]>([])
@@ -41,6 +44,7 @@ export const ChatPage: React.FC = () => {
   const [currentError, setCurrentError] = useState<string | null>(null)
   const [showModelConfig, setShowModelConfig] = useState(false)
   const [showSidebar, setShowSidebar] = useState(true)
+  const [isInitializing, setIsInitializing] = useState(true)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const activeSessionRef = useRef<string>('')
   const pollIntervalRef = useRef<ReturnType<typeof setInterval>>()
@@ -58,60 +62,153 @@ export const ChatPage: React.FC = () => {
     setActiveMessages
   } = useSessionStore()
 
+  // Persist active session to localStorage whenever it changes
+  useEffect(() => {
+    if (activeSession?.id) {
+      localStorage.setItem(ACTIVE_SESSION_KEY, activeSession.id)
+    } else {
+      localStorage.removeItem(ACTIVE_SESSION_KEY)
+    }
+  }, [activeSession?.id])
+
+  // Persist connection ID to localStorage whenever it changes
+  useEffect(() => {
+    if (connectionId) {
+      localStorage.setItem(ACTIVE_CONNECTION_KEY, connectionId)
+    } else {
+      localStorage.removeItem(ACTIVE_CONNECTION_KEY)
+    }
+  }, [connectionId])
+
   // Initialize page: restore session state if returning from another page
   useEffect(() => {
     const init = async () => {
-      // Always refresh sessions list
-      await loadSessions()
-      
-      // If there's an active session in the store, restore it
-      const storedSession = useSessionStore.getState().activeSession
-      if (storedSession) {
-        await restoreSessionState(storedSession)
-      } else {
-        // No stored session — initialize from connections
-        await loadConnections()
+      setIsInitializing(true)
+      try {
+        // Step 1: Load connections (always needed for the dropdown)
+        const connectionList = await loadConnections()
+
+        // Step 2: Load sessions
+        await loadSessions()
+
+        // Step 3: Try to restore from localStorage first (most reliable)
+        const persistedSessionId = localStorage.getItem(ACTIVE_SESSION_KEY)
+        const persistedConnectionId = localStorage.getItem(ACTIVE_CONNECTION_KEY)
+
+        if (persistedSessionId) {
+          console.log('[Chat Init] Restoring from localStorage, sessionId:', persistedSessionId)
+          const restored = await restoreSessionById(persistedSessionId)
+          if (restored) {
+            console.log('[Chat Init] Successfully restored session from localStorage')
+            setIsInitializing(false)
+            return
+          }
+        }
+
+        // Step 4: Fall back to store's activeSession
+        const storedSession = useSessionStore.getState().activeSession
+        if (storedSession?.id) {
+          console.log('[Chat Init] Restoring from store, sessionId:', storedSession.id)
+          const restored = await restoreSessionState(storedSession)
+          if (restored) {
+            console.log('[Chat Init] Successfully restored session from store')
+            setIsInitializing(false)
+            return
+          }
+        }
+
+        // Step 5: No session to restore — initialize for current or persisted connection
+        const targetConnectionId = connectionId || persistedConnectionId || ''
+        if (targetConnectionId) {
+          console.log('[Chat Init] No session found, initializing for connection:', targetConnectionId)
+          await initializeSessionForConnection(targetConnectionId)
+        } else if (connectionList.length > 0) {
+          console.log('[Chat Init] No session found, initializing for first connection:', connectionList[0].id)
+          setConnectionId(connectionList[0].id)
+          await initializeSessionForConnection(connectionList[0].id)
+        }
+      } catch (err) {
+        console.error('[Chat Init] Initialization failed:', err)
+      } finally {
+        setIsInitializing(false)
       }
     }
-    
+
     init()
-    
+
     return () => {
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current)
     }
   }, [])
-  
-  // Restore session state when returning from another page
-  const restoreSessionState = async (session: any) => {
+
+  // Restore session by ID from backend
+  const restoreSessionById = async (sessionId: string): Promise<boolean> => {
     try {
-      setConnectionId(session.connectionId || '')
-      
+      // @ts-ignore
+      if (!window.go?.app?.App?.GetSession) return false
+
+      // @ts-ignore
+      const session = await window.go.app.App.GetSession(sessionId)
+      if (!session || session.id !== sessionId) {
+        console.warn('[Chat Init] Session not found or mismatch:', sessionId)
+        return false
+      }
+
+      return await restoreSessionState(session)
+    } catch (err) {
+      console.error('[Chat Init] Failed to restore session by ID:', err)
+      return false
+    }
+  }
+
+  // Restore session state when returning from another page
+  const restoreSessionState = async (session: any): Promise<boolean> => {
+    try {
+      if (!session?.id) {
+        console.warn('[Chat Init] Invalid session object:', session)
+        return false
+      }
+
+      // Handle both camelCase and PascalCase field names for backward compatibility
+      const connId = session.connectionId || session.ConnectionID || ''
+      const sessionId = session.id || session.ID || ''
+
+      if (!connId || !sessionId) {
+        console.warn('[Chat Init] Session missing connectionId or id:', session)
+        return false
+      }
+
+      setConnectionId(connId)
+      setActiveSession(session)
+
       // Load messages for this session
       // @ts-ignore
       if (window.go?.app?.App?.GetSessionMessages) {
         // @ts-ignore
-        const msgs = await window.go.app.App.GetSessionMessages(session.id, 0, 50)
+        const msgs = await window.go.app.App.GetSessionMessages(sessionId, 0, 50)
         const messageList = msgs || []
         setActiveMessages(messageList)
-        
+
         // Sync local messages state with stored messages
         const restoredMessages: ChatMessage[] = messageList.map((m: any) => ({
-          id: m.id,
-          role: m.role as 'user' | 'assistant' | 'system',
-          content: m.content,
-          createdAt: new Date(m.timestamp).getTime(),
-          modelConfigId: m.modelId
+          id: m.id || m.ID,
+          role: (m.role || m.Role || 'assistant') as 'user' | 'assistant' | 'system',
+          content: m.content || m.Content || '',
+          createdAt: new Date(m.timestamp || m.Timestamp).getTime() || Date.now(),
+          modelConfigId: m.modelId || m.ModelID
         }))
         setMessages(restoredMessages)
       }
-      
+
       // Load draft if exists
-      const draft = loadDraft(session.id)
+      const draft = loadDraft(sessionId)
       if (draft) setInput(draft)
-      
-      activeSessionRef.current = session.id
+
+      activeSessionRef.current = sessionId
+      return true
     } catch (err) {
-      console.error('Failed to restore session state:', err)
+      console.error('[Chat Init] Failed to restore session state:', err)
+      return false
     }
   }
 
@@ -135,28 +232,32 @@ export const ChatPage: React.FC = () => {
         // @ts-ignore
         const session = await window.go.app.App.GetSession(sessionId)
         setActiveSession(session)
-        
+
         // Load messages for this session
         // @ts-ignore
         const msgs = await window.go.app.App.GetSessionMessages(sessionId, 0, 50)
         const messageList = msgs || []
         setActiveMessages(messageList)
-        
+
         // Sync local messages state
         const restoredMessages: ChatMessage[] = messageList.map((m: any) => ({
-          id: m.id,
-          role: m.role as 'user' | 'assistant' | 'system',
-          content: m.content,
-          createdAt: new Date(m.timestamp).getTime(),
-          modelConfigId: m.modelId
+          id: m.id || m.ID,
+          role: (m.role || m.Role || 'assistant') as 'user' | 'assistant' | 'system',
+          content: m.content || m.Content || '',
+          createdAt: new Date(m.timestamp || m.Timestamp).getTime() || Date.now(),
+          modelConfigId: m.modelId || m.ModelID
         }))
         setMessages(restoredMessages)
-        
+
         // Load draft if exists
         const draft = loadDraft(sessionId)
         if (draft) setInput(draft)
-        
+
         activeSessionRef.current = sessionId
+
+        // Update connectionId to match this session
+        const connId = session.connectionId || session.ConnectionID || ''
+        if (connId) setConnectionId(connId)
       }
     } catch (err) {
       console.error('Failed to select session:', err)
@@ -218,24 +319,20 @@ export const ChatPage: React.FC = () => {
     try {
       const list = await App.ConnectionList()
       setConnections(list.map((c: any) => ({ id: c.id, name: c.name })))
-      if (list.length > 0 && !connectionId) {
-        const firstConnId = list[0].id
-        setConnectionId(firstConnId)
-        // Initialize session for the first connection
-        await initializeSessionForConnection(firstConnId)
-      }
+      return list
     } catch (err: any) {
       console.error('Failed to load connections:', err)
+      return []
     }
   }
 
   // Initialize session for a connection: use existing or create new
   const initializeSessionForConnection = async (connId: string) => {
     if (!connId) return
-    
+
     // Check if there's already a session for this connection
     const existingSession = getMostRecentSessionForConnection(connId)
-    
+
     if (existingSession) {
       // Use the most recent session
       setActiveSession(existingSession)
@@ -244,8 +341,19 @@ export const ChatPage: React.FC = () => {
         if (window.go?.app?.App?.GetSessionMessages) {
           // @ts-ignore
           const msgs = await window.go.app.App.GetSessionMessages(existingSession.id, 0, 50)
-          setActiveMessages(msgs || [])
+          const messageList = msgs || []
+          setActiveMessages(messageList)
+
+          const restoredMessages: ChatMessage[] = messageList.map((m: any) => ({
+            id: m.id || m.ID,
+            role: (m.role || m.Role || 'assistant') as 'user' | 'assistant' | 'system',
+            content: m.content || m.Content || '',
+            createdAt: new Date(m.timestamp || m.Timestamp).getTime() || Date.now(),
+            modelConfigId: m.modelId || m.ModelID
+          }))
+          setMessages(restoredMessages)
         }
+        activeSessionRef.current = existingSession.id
       } catch (err) {
         console.error('Failed to load session messages:', err)
       }
@@ -260,6 +368,7 @@ export const ChatPage: React.FC = () => {
           setMessages([])
           setActiveMessages([])
           await loadSessions()
+          activeSessionRef.current = session.id || session.ID || ''
         }
       } catch (err: any) {
         console.error('Failed to create initial session:', err)
@@ -347,7 +456,7 @@ export const ChatPage: React.FC = () => {
 
   const startPolling = (sessionId: string) => {
     if (pollIntervalRef.current) clearInterval(pollIntervalRef.current)
-    
+
     pollIntervalRef.current = setInterval(async () => {
       try {
         const [events, isDone] = await App.Text2SqlPollEvents(sessionId)
@@ -464,7 +573,7 @@ export const ChatPage: React.FC = () => {
   // Handle connection switch: create session if none exists, else switch to most recent
   const handleConnectionChange = useCallback(async (newConnectionId: string) => {
     setConnectionId(newConnectionId)
-    
+
     if (!newConnectionId) {
       setActiveSession(null)
       setMessages([])
@@ -474,7 +583,7 @@ export const ChatPage: React.FC = () => {
 
     // Check if there's an existing session for this connection
     const existingSession = getMostRecentSessionForConnection(newConnectionId)
-    
+
     if (existingSession) {
       // Switch to the most recent session
       await handleSelectSession(existingSession.id)
@@ -502,16 +611,16 @@ export const ChatPage: React.FC = () => {
 
     // Create or get session for the current connection
     let sessionId = activeSession?.id
-    
+
     // If no active session or active session belongs to a different connection,
     // create a new session for the current connection
-    if (!sessionId || activeSession?.connectionId !== connectionId) {
+    if (!sessionId || (activeSession?.connectionId !== connectionId && (activeSession as any)?.ConnectionID !== connectionId)) {
       try {
         // @ts-ignore
         if (window.go?.app?.App?.CreateSession) {
           // @ts-ignore
           const session = await window.go.app.App.CreateSession(connectionId, input.trim())
-          sessionId = session.id
+          sessionId = session.id || session.ID
           setActiveSession(session)
           await loadSessions()
         }
@@ -519,9 +628,10 @@ export const ChatPage: React.FC = () => {
         console.error('Failed to create session:', err)
       }
     }
-    
+
     if (!sessionId) {
-      sessionId = `session-${Date.now()}`
+      console.error('No session available for submission')
+      return
     }
     activeSessionRef.current = sessionId
 
@@ -583,6 +693,17 @@ export const ChatPage: React.FC = () => {
       return cleanup
     }
   }, [activeSession?.id])
+
+  if (isInitializing) {
+    return (
+      <div className="flex h-full items-center justify-center bg-gray-50 dark:bg-gray-950">
+        <div className="flex flex-col items-center gap-4">
+          <Loader2 size={32} className="animate-spin text-blue-500" />
+          <p className="text-sm text-gray-500 dark:text-gray-400">Loading chat...</p>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className="flex h-full bg-gray-50 dark:bg-gray-950">
@@ -755,39 +876,39 @@ export const ChatPage: React.FC = () => {
             
             <div ref={messagesEndRef} />
           </div>
-        )}
-      </div>
+          )}
+        </div>
 
-      {/* Input Area */}
-      <div className="border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 px-6 py-4">
-        <form onSubmit={handleSubmit} className="mx-auto flex max-w-3xl gap-3">
-          <div className="relative flex-1">
-            <input
-              value={input}
-              onChange={e => setInput(e.target.value)}
-              placeholder={!connectionId ? 'Select a database connection first...' : 'Ask a question about your data...'}
-              disabled={!connectionId || isProcessing}
-              className="h-12 w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 pl-5 pr-4 text-sm text-gray-800 dark:text-gray-200 placeholder:text-gray-400 dark:placeholder:text-gray-500 transition-all focus:border-blue-400 focus:bg-white dark:focus:bg-gray-800 focus:shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50 disabled:opacity-50"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={!input.trim() || !connectionId || isProcessing}
-            className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm transition-all hover:bg-blue-700 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {isProcessing ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
-          </button>
-        </form>
-        <p className="mt-2 text-center text-[11px] text-gray-400 dark:text-gray-500">
-          {connectionId ? 'Press Enter to send · Queries are audited for safety' : 'Select a database connection to start querying'}
-        </p>
-      </div>
-      
-        <ModelConfigModal 
-          isOpen={showModelConfig} 
-          onClose={() => setShowModelConfig(false)} 
-        />
-      </div>
+        {/* Input Area */}
+        <div className="border-t border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900 px-6 py-4">
+          <form onSubmit={handleSubmit} className="mx-auto flex max-w-3xl gap-3">
+            <div className="relative flex-1">
+              <input
+                value={input}
+                onChange={e => setInput(e.target.value)}
+                placeholder={!connectionId ? 'Select a database connection first...' : 'Ask a question about your data...'}
+                disabled={!connectionId || isProcessing}
+                className="h-12 w-full rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 pl-5 pr-4 text-sm text-gray-800 dark:text-gray-200 placeholder:text-gray-400 dark:placeholder:text-gray-500 transition-all focus:border-blue-400 focus:bg-white dark:focus:bg-gray-800 focus:shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-100 dark:focus:ring-blue-900/50 disabled:opacity-50"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={!input.trim() || !connectionId || isProcessing}
+              className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm transition-all hover:bg-blue-700 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isProcessing ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
+            </button>
+          </form>
+          <p className="mt-2 text-center text-[11px] text-gray-400 dark:text-gray-500">
+            {connectionId ? 'Press Enter to send · Queries are audited for safety' : 'Select a database connection to start querying'}
+          </p>
+        </div>
+        
+          <ModelConfigModal 
+            isOpen={showModelConfig} 
+            onClose={() => setShowModelConfig(false)} 
+          />
+        </div>
     </div>
   )
 }

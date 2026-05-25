@@ -145,10 +145,10 @@ export const ChatPage: React.FC = () => {
   const restoreSessionById = async (sessionId: string): Promise<boolean> => {
     try {
       // @ts-ignore
-      if (!window.go?.app?.App?.GetSession) return false
+      if (false) return false
 
       // @ts-ignore
-      const session = await window.go.app.App.GetSession(sessionId)
+      const session = await App.GetSession(sessionId)
       if (!session || session.id !== sessionId) {
         console.warn('[Chat Init] Session not found or mismatch:', sessionId)
         return false
@@ -183,22 +183,19 @@ export const ChatPage: React.FC = () => {
 
       // Load messages for this session
       // @ts-ignore
-      if (window.go?.app?.App?.GetSessionMessages) {
-        // @ts-ignore
-        const msgs = await window.go.app.App.GetSessionMessages(sessionId, 0, 50)
-        const messageList = msgs || []
-        setActiveMessages(messageList)
+      const msgs = await App.GetSessionMessages(sessionId, 0, 50)
+      const messageList = msgs || []
+      setActiveMessages(messageList)
 
-        // Sync local messages state with stored messages
-        const restoredMessages: ChatMessage[] = messageList.map((m: any) => ({
-          id: m.id || m.ID,
-          role: (m.role || m.Role || 'assistant') as 'user' | 'assistant' | 'system',
-          content: m.content || m.Content || '',
-          createdAt: new Date(m.timestamp || m.Timestamp).getTime() || Date.now(),
-          modelConfigId: m.modelId || m.ModelID
-        }))
-        setMessages(restoredMessages)
-      }
+      // Sync local messages state with stored messages
+      const restoredMessages: ChatMessage[] = messageList.map((m: any) => ({
+        id: m.id || m.ID,
+        role: (m.role || m.Role || 'assistant') as 'user' | 'assistant' | 'system',
+        content: m.content || m.Content || '',
+        createdAt: new Date(m.timestamp || m.Timestamp).getTime() || Date.now(),
+        modelConfigId: m.modelId || m.ModelID
+      }))
+      setMessages(restoredMessages)
 
       // Load draft if exists
       const draft = loadDraft(sessionId)
@@ -214,12 +211,9 @@ export const ChatPage: React.FC = () => {
 
   const loadSessions = async () => {
     try {
-      // @ts-ignore - Wails bindings
-      if (window.go?.app?.App?.ListSessionGroups) {
-        // @ts-ignore
-        const sessionGroups = await window.go.app.App.ListSessionGroups()
-        setGroups(sessionGroups || [])
-      }
+      // @ts-ignore
+      const sessionGroups = await App.ListSessionGroups()
+      setGroups(sessionGroups || [])
     } catch (err) {
       console.error('Failed to load sessions:', err)
     }
@@ -228,37 +222,34 @@ export const ChatPage: React.FC = () => {
   const handleSelectSession = async (sessionId: string) => {
     try {
       // @ts-ignore
-      if (window.go?.app?.App?.GetSession) {
-        // @ts-ignore
-        const session = await window.go.app.App.GetSession(sessionId)
-        setActiveSession(session)
+      const session = await App.GetSession(sessionId)
+      setActiveSession(session)
 
-        // Load messages for this session
-        // @ts-ignore
-        const msgs = await window.go.app.App.GetSessionMessages(sessionId, 0, 50)
-        const messageList = msgs || []
-        setActiveMessages(messageList)
+      // Load messages for this session
+      // @ts-ignore
+      const msgs = await App.GetSessionMessages(sessionId, 0, 50)
+      const messageList = msgs || []
+      setActiveMessages(messageList)
 
-        // Sync local messages state
-        const restoredMessages: ChatMessage[] = messageList.map((m: any) => ({
-          id: m.id || m.ID,
-          role: (m.role || m.Role || 'assistant') as 'user' | 'assistant' | 'system',
-          content: m.content || m.Content || '',
-          createdAt: new Date(m.timestamp || m.Timestamp).getTime() || Date.now(),
-          modelConfigId: m.modelId || m.ModelID
-        }))
-        setMessages(restoredMessages)
+      // Sync local messages state
+      const restoredMessages: ChatMessage[] = messageList.map((m: any) => ({
+        id: m.id || m.ID,
+        role: (m.role || m.Role || 'assistant') as 'user' | 'assistant' | 'system',
+        content: m.content || m.Content || '',
+        createdAt: new Date(m.timestamp || m.Timestamp).getTime() || Date.now(),
+        modelConfigId: m.modelId || m.ModelID
+      }))
+      setMessages(restoredMessages)
 
-        // Load draft if exists
-        const draft = loadDraft(sessionId)
-        if (draft) setInput(draft)
+      // Load draft if exists
+      const draft = loadDraft(sessionId)
+      if (draft) setInput(draft)
 
-        activeSessionRef.current = sessionId
+      activeSessionRef.current = sessionId
 
-        // Update connectionId to match this session
-        const connId = session.connectionId || session.ConnectionID || ''
-        if (connId) setConnectionId(connId)
-      }
+      // Update connectionId to match this session
+      const connId = session.connectionId || session.ConnectionID || ''
+      if (connId) setConnectionId(connId)
     } catch (err) {
       console.error('Failed to select session:', err)
     }
@@ -279,15 +270,12 @@ export const ChatPage: React.FC = () => {
 
     try {
       // @ts-ignore
-      if (window.go?.app?.App?.CreateSession) {
-        // @ts-ignore
-        const session = await window.go.app.App.CreateSession(targetConnectionId, 'New Session')
-        setActiveSession(session)
-        setMessages([])
-        setActiveMessages([])
-        setInput('')
-        await loadSessions()
-      }
+      const session = await App.CreateSession(targetConnectionId, 'New Session')
+      setActiveSession(session)
+      setMessages([])
+      setActiveMessages([])
+      setInput('')
+      await loadSessions()
     } catch (err) {
       console.error('Failed to create session:', err)
       alert('Failed to create session. Please try again.')
@@ -338,21 +326,18 @@ export const ChatPage: React.FC = () => {
       setActiveSession(existingSession)
       try {
         // @ts-ignore
-        if (window.go?.app?.App?.GetSessionMessages) {
-          // @ts-ignore
-          const msgs = await window.go.app.App.GetSessionMessages(existingSession.id, 0, 50)
-          const messageList = msgs || []
-          setActiveMessages(messageList)
+        const msgs = await App.GetSessionMessages(existingSession.id, 0, 50)
+        const messageList = msgs || []
+        setActiveMessages(messageList)
 
-          const restoredMessages: ChatMessage[] = messageList.map((m: any) => ({
-            id: m.id || m.ID,
-            role: (m.role || m.Role || 'assistant') as 'user' | 'assistant' | 'system',
-            content: m.content || m.Content || '',
-            createdAt: new Date(m.timestamp || m.Timestamp).getTime() || Date.now(),
-            modelConfigId: m.modelId || m.ModelID
-          }))
-          setMessages(restoredMessages)
-        }
+        const restoredMessages: ChatMessage[] = messageList.map((m: any) => ({
+          id: m.id || m.ID,
+          role: (m.role || m.Role || 'assistant') as 'user' | 'assistant' | 'system',
+          content: m.content || m.Content || '',
+          createdAt: new Date(m.timestamp || m.Timestamp).getTime() || Date.now(),
+          modelConfigId: m.modelId || m.ModelID
+        }))
+        setMessages(restoredMessages)
         activeSessionRef.current = existingSession.id
       } catch (err) {
         console.error('Failed to load session messages:', err)
@@ -361,15 +346,12 @@ export const ChatPage: React.FC = () => {
       // Create a new session for this connection
       try {
         // @ts-ignore
-        if (window.go?.app?.App?.CreateSession) {
-          // @ts-ignore
-          const session = await window.go.app.App.CreateSession(connId, 'New Session')
-          setActiveSession(session)
-          setMessages([])
-          setActiveMessages([])
-          await loadSessions()
-          activeSessionRef.current = session.id || session.ID || ''
-        }
+        const session = await App.CreateSession(connId, 'New Session')
+        setActiveSession(session)
+        setMessages([])
+        setActiveMessages([])
+        await loadSessions()
+        activeSessionRef.current = session.id || session.ID || ''
       } catch (err: any) {
         console.error('Failed to create initial session:', err)
       }
@@ -591,14 +573,11 @@ export const ChatPage: React.FC = () => {
       // No session exists for this connection - create one
       try {
         // @ts-ignore
-        if (window.go?.app?.App?.CreateSession) {
-          // @ts-ignore
-          const session = await window.go.app.App.CreateSession(newConnectionId, 'New Session')
-          setActiveSession(session)
-          setMessages([])
-          setActiveMessages([])
-          await loadSessions()
-        }
+        const session = await App.CreateSession(newConnectionId, 'New Session')
+        setActiveSession(session)
+        setMessages([])
+        setActiveMessages([])
+        await loadSessions()
       } catch (err: any) {
         console.error('Failed to create session for connection:', err)
       }
@@ -617,13 +596,10 @@ export const ChatPage: React.FC = () => {
     if (!sessionId || (activeSession?.connectionId !== connectionId && (activeSession as any)?.ConnectionID !== connectionId)) {
       try {
         // @ts-ignore
-        if (window.go?.app?.App?.CreateSession) {
-          // @ts-ignore
-          const session = await window.go.app.App.CreateSession(connectionId, input.trim())
-          sessionId = session.id || session.ID
-          setActiveSession(session)
-          await loadSessions()
-        }
+        const session = await App.CreateSession(connectionId, input.trim())
+        sessionId = session.id || session.ID
+        setActiveSession(session)
+        await loadSessions()
       } catch (err: any) {
         console.error('Failed to create session:', err)
       }
@@ -638,10 +614,7 @@ export const ChatPage: React.FC = () => {
     // Save message to database
     try {
       // @ts-ignore
-      if (window.go?.app?.App?.SendMessage) {
-        // @ts-ignore
-        await window.go.app.App.SendMessage(sessionId, 'user', input.trim(), '')
-      }
+      await App.SendMessage(sessionId, 'user', input.trim(), '')
     } catch (err: any) {
       console.error('Failed to save message:', err)
     }

@@ -1,11 +1,15 @@
 import React, { useState } from 'react'
 import { Pin, Check } from 'lucide-react'
-import * as App from '../../lib/bindings'
 
 interface PinButtonProps {
   messageId: string
   sqlQuery: string
   connectionId: string
+}
+
+/** Get the Wails runtime app object (injected at runtime, not from static bindings) */
+function getApp(): any {
+  return (window as any).go?.app?.App
 }
 
 export const PinButton: React.FC<PinButtonProps> = ({ messageId, sqlQuery, connectionId }) => {
@@ -20,8 +24,12 @@ export const PinButton: React.FC<PinButtonProps> = ({ messageId, sqlQuery, conne
   const handleOpenModal = async () => {
     setIsPinning(true)
     try {
-      // @ts-ignore
-      const list = await App.ListDashboards(connectionId)
+      const app = getApp()
+      if (!app?.ListDashboards) {
+        console.error('Wails runtime not ready: ListDashboards not available')
+        return
+      }
+      const list = await app.ListDashboards(connectionId)
       setDashboards(list || [])
       setShowModal(true)
     } catch (err) {
@@ -34,8 +42,12 @@ export const PinButton: React.FC<PinButtonProps> = ({ messageId, sqlQuery, conne
   const handlePin = async () => {
     if (!selectedDashboard || !chartTitle) return
     try {
-      // @ts-ignore
-      await App.PinSQLToDashboard(selectedDashboard, messageId, chartTitle, chartType, sqlQuery, {})
+      const app = getApp()
+      if (!app?.PinSQLToDashboard) {
+        console.error('Wails runtime not ready: PinSQLToDashboard not available')
+        return
+      }
+      await app.PinSQLToDashboard(selectedDashboard, messageId, chartTitle, chartType, sqlQuery, {})
       setIsPinned(true)
       setShowModal(false)
     } catch (err) {

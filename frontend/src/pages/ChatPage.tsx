@@ -47,6 +47,7 @@ export const ChatPage: React.FC = () => {
   const [isInitializing, setIsInitializing] = useState(true)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const activeSessionRef = useRef<string>('')
+  const pendingSessionRef = useRef<string>('')
   const pollIntervalRef = useRef<ReturnType<typeof setInterval>>()
   const generatedSQLRef = useRef<string>('')
   const pipelineStepsRef = useRef<PipelineStep[]>([])
@@ -109,8 +110,9 @@ export const ChatPage: React.FC = () => {
         const storedSession = useSessionStore.getState().activeSession
         if (storedSession?.id) {
           console.log('[Chat Init] Restoring from store, sessionId:', storedSession.id)
+          pendingSessionRef.current = storedSession.id
           const restored = await restoreSessionState(storedSession)
-          if (restored) {
+          if (restored && pendingSessionRef.current === storedSession.id) {
             console.log('[Chat Init] Successfully restored session from store')
             setIsInitializing(false)
             return
@@ -143,6 +145,7 @@ export const ChatPage: React.FC = () => {
 
   // Restore session by ID from backend
   const restoreSessionById = async (sessionId: string): Promise<boolean> => {
+    pendingSessionRef.current = sessionId
     try {
       const session = await App.GetSession(sessionId)
       return await restoreSessionState(session)
@@ -175,6 +178,7 @@ export const ChatPage: React.FC = () => {
       // Load messages for this session
       // @ts-ignore
       const msgs = await App.GetSessionMessages(sessionId, 0, 50)
+      if (pendingSessionRef.current !== sessionId) return false
       const messageList = msgs || []
       setActiveMessages(messageList)
 
@@ -205,14 +209,19 @@ export const ChatPage: React.FC = () => {
   }
 
   const handleSelectSession = async (sessionId: string) => {
+    pendingSessionRef.current = sessionId
     try {
+      resetSessionUIState()
+
       // @ts-ignore
       const session = await App.GetSession(sessionId)
+      if (pendingSessionRef.current !== sessionId) return
       setActiveSession(session)
 
       // Load messages for this session
       // @ts-ignore
       const msgs = await App.GetSessionMessages(sessionId, 0, 50)
+      if (pendingSessionRef.current !== sessionId) return
       const messageList = msgs || []
       setActiveMessages(messageList)
 
@@ -259,6 +268,23 @@ export const ChatPage: React.FC = () => {
     return base
   }
 
+  // Reset all transient UI state when switching sessions
+  const resetSessionUIState = () => {
+    if (pollIntervalRef.current) {
+      clearInterval(pollIntervalRef.current)
+      pollIntervalRef.current = undefined
+    }
+    setPipelineSteps([])
+    setDiscoveredTables([])
+    setGeneratedSQL('')
+    setCurrentError(null)
+    setIsProcessing(false)
+    pipelineStepsRef.current = []
+    discoveredTablesRef.current = []
+    generatedSQLRef.current = ''
+    currentErrorRef.current = null
+  }
+
   const handleCreateSession = async () => {
     // Auto-select first connection if none selected
     let targetConnectionId = connectionId
@@ -273,13 +299,18 @@ export const ChatPage: React.FC = () => {
     }
 
     try {
+      resetSessionUIState()
       // @ts-ignore
       const session = await App.CreateSession(targetConnectionId, 'New Session')
+      const sessionId = session.id || session.ID || ''
+      pendingSessionRef.current = sessionId
+      if (pendingSessionRef.current !== sessionId) return
       setActiveSession(session)
       setMessages([])
       setActiveMessages([])
       setInput('')
       await loadSessions()
+      activeSessionRef.current = sessionId
     } catch (err) {
       console.error('Failed to create session:', err)
       alert('Failed to create session. Please try again.')
@@ -319,24 +350,27 @@ export const ChatPage: React.FC = () => {
   }
 
   // Initialize session for a connection: use existing or create new
-  const initializeSessionForConnection = async (connId: string) => {
+  const initializeSessionForConnection = async (connId: string, targetSessionId?: string) => {
     if (!connId) return
 
     // Check if there's already a session for this connection
     const existingSession = getMostRecentSessionForConnection(connId)
 
     if (existingSession) {
+      const sessionId = existingSession.id
+      pendingSessionRef.current = targetSessionId || sessionId
       // Use the most recent session
       setActiveSession(existingSession)
       try {
         // @ts-ignore
-        const msgs = await App.GetSessionMessages(existingSession.id, 0, 50)
+        const msgs = await App.GetSessionMessages(sessionId, 0, 50)
+        if (pendingSessionRef.current !== (targetSessionId || sessionId)) return
         const messageList = msgs || []
         setActiveMessages(messageList)
 
         const restoredMessages: ChatMessage[] = messageList.map((m: any) => parseMessageMetadata(m))
         setMessages(restoredMessages)
-        activeSessionRef.current = existingSession.id
+        activeSessionRef.current = sessionId
       } catch (err) {
         console.error('Failed to load session messages:', err)
       }
@@ -345,20 +379,27 @@ export const ChatPage: React.FC = () => {
       try {
         // @ts-ignore
         const session = await App.CreateSession(connId, 'New Session')
+        const sessionId = session.id || session.ID || ''
+        pendingSessionRef.current = targetSessionId || sessionId
+        if (pendingSessionRef.current !== (targetSessionId || sessionId)) return
         setActiveSession(session)
         setMessages([])
         setActiveMessages([])
         await loadSessions()
-        activeSessionRef.current = session.id || session.ID || ''
+        activeSessionRef.current = sessionId
       } catch (err: any) {
         console.error('Failed to create initial session:', err)
       }
     }
   }
 
-  const processEvents = async (events: any[]) => {
+  const processEvents = async (events: any[], expectedSessionId: string) => {
     for (const data of events) {
-      if (data.session_id !== activeSessionRef.current) continue
+      // Strict session isolation: only process events belonging to the expected session
+      if (data.session_id !== expectedSessionId) {
+        console.warn(`[Chat] Ignoring event for session ${data.session_id}, expected ${expectedSessionId}`)
+        continue
+      }
 
       switch (data.event) {
         case 'status': {
@@ -396,27 +437,30 @@ export const ChatPage: React.FC = () => {
             generatedSQL: generatedSQLRef.current,
             currentError: currentErrorRef.current
           })
-          // Persist assistant response to database
+          // Persist assistant response to database using the event's session_id
           try {
-            await App.SendMessage(activeSessionRef.current, 'assistant', assistantContent, '', metadata)
+            await App.SendMessage(expectedSessionId, 'assistant', assistantContent, '', metadata)
           } catch (err: any) {
             console.error('Failed to save assistant response:', err)
           }
-          setMessages(prev => [
-            ...prev,
-            {
-              id: crypto.randomUUID(),
-              role: 'assistant',
-              content: assistantContent,
-              sql: generatedSQLRef.current,
-              result,
-              createdAt: Date.now(),
-              pipelineSteps: [...pipelineStepsRef.current],
-              discoveredTables: [...discoveredTablesRef.current],
-              generatedSQL: generatedSQLRef.current,
-              currentError: currentErrorRef.current
-            }
-          ])
+          // Only update UI if this is still the active session
+          if (expectedSessionId === activeSessionRef.current) {
+            setMessages(prev => [
+              ...prev,
+              {
+                id: crypto.randomUUID(),
+                role: 'assistant',
+                content: assistantContent,
+                sql: generatedSQLRef.current,
+                result,
+                createdAt: Date.now(),
+                pipelineSteps: [...pipelineStepsRef.current],
+                discoveredTables: [...discoveredTablesRef.current],
+                generatedSQL: generatedSQLRef.current,
+                currentError: currentErrorRef.current
+              }
+            ])
+          }
           break
         }
         case 'retry': {
@@ -441,25 +485,28 @@ export const ChatPage: React.FC = () => {
             generatedSQL: generatedSQLRef.current,
             currentError: fullError
           })
-          // Persist error response to database
+          // Persist error response to database using the event's session_id
           try {
-            await App.SendMessage(activeSessionRef.current, 'assistant', errorContent, '', metadata)
+            await App.SendMessage(expectedSessionId, 'assistant', errorContent, '', metadata)
           } catch (err: any) {
             console.error('Failed to save error response:', err)
           }
-          setMessages(prev => [
-            ...prev,
-            {
-              id: crypto.randomUUID(),
-              role: 'system',
-              content: errorContent,
-              createdAt: Date.now(),
-              pipelineSteps: [...pipelineStepsRef.current],
-              discoveredTables: [...discoveredTablesRef.current],
-              generatedSQL: generatedSQLRef.current,
-              currentError: `${errorMsg}${errorDetail ? `: ${errorDetail}` : ''}`
-            }
-          ])
+          // Only update UI if this is still the active session
+          if (expectedSessionId === activeSessionRef.current) {
+            setMessages(prev => [
+              ...prev,
+              {
+                id: crypto.randomUUID(),
+                role: 'system',
+                content: errorContent,
+                createdAt: Date.now(),
+                pipelineSteps: [...pipelineStepsRef.current],
+                discoveredTables: [...discoveredTablesRef.current],
+                generatedSQL: generatedSQLRef.current,
+                currentError: `${errorMsg}${errorDetail ? `: ${errorDetail}` : ''}`
+              }
+            ])
+          }
           break
         }
       }
@@ -473,7 +520,7 @@ export const ChatPage: React.FC = () => {
       try {
         const [events, isDone] = await App.Text2SqlPollEvents(sessionId)
         if (events && events.length > 0) {
-          await processEvents(events)
+          await processEvents(events, sessionId)
         }
         if (isDone) {
           if (pollIntervalRef.current) clearInterval(pollIntervalRef.current)
@@ -588,6 +635,7 @@ export const ChatPage: React.FC = () => {
     setConnectionId(newConnectionId)
 
     if (!newConnectionId) {
+      resetSessionUIState()
       setActiveSession(null)
       setMessages([])
       setActiveMessages([])
@@ -603,12 +651,17 @@ export const ChatPage: React.FC = () => {
     } else {
       // No session exists for this connection - create one
       try {
+        resetSessionUIState()
         // @ts-ignore
         const session = await App.CreateSession(newConnectionId, 'New Session')
+        const sessionId = session.id || session.ID || ''
+        pendingSessionRef.current = sessionId
+        if (pendingSessionRef.current !== sessionId) return
         setActiveSession(session)
         setMessages([])
         setActiveMessages([])
         await loadSessions()
+        activeSessionRef.current = sessionId
       } catch (err: any) {
         console.error('Failed to create session for connection:', err)
       }

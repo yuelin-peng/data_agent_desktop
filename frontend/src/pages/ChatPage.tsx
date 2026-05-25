@@ -552,10 +552,7 @@ export const ChatPage: React.FC = () => {
         startPolling(sessionId)
       }
     } catch (err: any) {
-      // Session not found in store means pipeline is done and cleaned up — this is expected
-      if (!err.message?.includes('session not found')) {
-        console.error('[Chat] Error resuming polling:', err)
-      }
+      console.error('[Chat] Error resuming polling:', err)
     }
   }
 

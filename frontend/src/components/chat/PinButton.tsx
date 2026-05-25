@@ -18,6 +18,8 @@ export const PinButton: React.FC<PinButtonProps> = ({ messageId, sqlQuery, conne
   const [chartType, setChartType] = useState('bar')
   const [isPinned, setIsPinned] = useState(false)
   const [pinning, setPinning] = useState(false)
+  const [showCreateInput, setShowCreateInput] = useState(false)
+  const [newDashboardName, setNewDashboardName] = useState('')
 
   // Load dashboards whenever modal opens
   useEffect(() => {
@@ -71,11 +73,14 @@ export const PinButton: React.FC<PinButtonProps> = ({ messageId, sqlQuery, conne
   }
 
   const handleCreateDashboard = async () => {
-    const name = prompt('Enter dashboard name:')
-    if (!name?.trim()) return
+    if (!newDashboardName.trim()) {
+      setShowCreateInput(false)
+      return
+    }
     setLoading(true)
+    setError(null)
     try {
-      const dashboard = await App.CreateDashboard(name.trim(), '', connectionId)
+      const dashboard = await App.CreateDashboard(newDashboardName.trim(), '', connectionId)
       if (!dashboard) {
         setError('Dashboard creation returned empty')
         return
@@ -84,6 +89,8 @@ export const PinButton: React.FC<PinButtonProps> = ({ messageId, sqlQuery, conne
       const newDashboard = { id: dashboard.ID, name: dashboard.Name }
       setDashboards(prev => [...prev, newDashboard])
       setSelectedDashboard(dashboard.ID)
+      setShowCreateInput(false)
+      setNewDashboardName('')
     } catch (err: any) {
       setError(err?.message || 'Failed to create dashboard')
     } finally {
@@ -126,32 +133,60 @@ export const PinButton: React.FC<PinButtonProps> = ({ messageId, sqlQuery, conne
               <div>
                 <div className="flex items-center justify-between mb-1">
                   <label className="text-sm text-gray-600 dark:text-gray-400">Dashboard</label>
-                  <button
-                    onClick={handleCreateDashboard}
-                    disabled={loading}
-                    className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-700 disabled:opacity-50"
-                  >
-                    <Plus size={12} />
-                    New
-                  </button>
+                  {!showCreateInput && (
+                    <button
+                      onClick={() => { setShowCreateInput(true); setNewDashboardName('') }}
+                      disabled={loading}
+                      className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-700 disabled:opacity-50"
+                    >
+                      <Plus size={12} />
+                      New
+                    </button>
+                  )}
                 </div>
-                
-                {loading ? (
+
+                {showCreateInput && (
+                  <div className="flex gap-2 mb-2">
+                    <input
+                      type="text"
+                      value={newDashboardName}
+                      onChange={(e) => setNewDashboardName(e.target.value)}
+                      placeholder="Dashboard name"
+                      className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-lg dark:bg-gray-800 dark:text-gray-200 text-sm"
+                      autoFocus
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleCreateDashboard()
+                        if (e.key === 'Escape') setShowCreateInput(false)
+                      }}
+                    />
+                    <button
+                      onClick={handleCreateDashboard}
+                      disabled={loading || !newDashboardName.trim()}
+                      className="px-3 py-2 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 disabled:opacity-50"
+                    >
+                      {loading ? <Loader2 size={14} className="animate-spin" /> : 'Create'}
+                    </button>
+                    <button
+                      onClick={() => setShowCreateInput(false)}
+                      className="px-3 py-2 text-gray-600 dark:text-gray-400 text-sm hover:bg-gray-100 dark:hover:bg-gray-800 rounded-lg"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                )}
+
+                {loading && !showCreateInput ? (
                   <div className="flex items-center gap-2 py-2 text-sm text-gray-500">
                     <Loader2 size={14} className="animate-spin" />
                     Loading dashboards...
                   </div>
-                ) : dashboards.length === 0 ? (
-                  <p className="text-sm text-gray-500 dark:text-gray-500 py-2">
-                    {error ? 'Could not load dashboards.' : 'No dashboards yet. Create one first.'}
-                  </p>
                 ) : (
                   <select
                     value={selectedDashboard}
                     onChange={(e) => setSelectedDashboard(e.target.value)}
                     className="w-full px-3 py-2 border border-gray-300 dark:border-gray-700 rounded-lg dark:bg-gray-800 dark:text-gray-200"
                   >
-                    <option value="">Select dashboard...</option>
+                    <option value="">{dashboards.length === 0 ? 'No dashboards — create one above' : 'Select dashboard...'}</option>
                     {dashboards.map((d) => (
                       <option key={d.id} value={d.id}>{d.name}</option>
                     ))}

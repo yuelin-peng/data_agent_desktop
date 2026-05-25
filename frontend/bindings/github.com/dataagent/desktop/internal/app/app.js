@@ -112,6 +112,19 @@ export function ConnectionTest(profile) {
 }
 
 /**
+ * CreateDashboard creates a new dashboard
+ * @param {string} name
+ * @param {string} description
+ * @param {string} connectionID
+ * @returns {$CancellablePromise<model$0.Dashboard | null>}
+ */
+export function CreateDashboard(name, description, connectionID) {
+    return $Call.ByID(1043239327, name, description, connectionID).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType7($result);
+    }));
+}
+
+/**
  * CreateSession creates a new chat session
  * @param {string} connectionID
  * @param {string} firstMessage
@@ -119,93 +132,17 @@ export function ConnectionTest(profile) {
  */
 export function CreateSession(connectionID, firstMessage) {
     return $Call.ByID(1333822027, connectionID, firstMessage).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType7($result);
+        return $$createType9($result);
     }));
 }
 
 /**
- * DashboardAddWidget adds a widget to a dashboard
- * @param {string} dashboardID
- * @param {model$0.WidgetDTO} widget
- * @returns {$CancellablePromise<model$0.DashboardDTO>}
- */
-export function DashboardAddWidget(dashboardID, widget) {
-    return $Call.ByID(999199878, dashboardID, widget).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType8($result);
-    }));
-}
-
-/**
- * DashboardBindings implements Wails bindings for dashboard management
- * @returns {$CancellablePromise<void>}
- */
-export function DashboardBindings() {
-    return $Call.ByID(2952932233);
-}
-
-/**
- * DashboardCreate creates a new dashboard
- * @param {string} name
- * @param {string} description
- * @returns {$CancellablePromise<model$0.DashboardDTO>}
- */
-export function DashboardCreate(name, description) {
-    return $Call.ByID(2388583831, name, description).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType8($result);
-    }));
-}
-
-/**
- * DashboardDelete deletes a dashboard
+ * DeleteDashboard deletes a dashboard
  * @param {string} id
  * @returns {$CancellablePromise<void>}
  */
-export function DashboardDelete(id) {
-    return $Call.ByID(617529900, id);
-}
-
-/**
- * DashboardGet retrieves a dashboard by ID
- * @param {string} id
- * @returns {$CancellablePromise<model$0.DashboardDTO>}
- */
-export function DashboardGet(id) {
-    return $Call.ByID(2333524681, id).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType8($result);
-    }));
-}
-
-/**
- * DashboardList returns all dashboards
- * @returns {$CancellablePromise<model$0.DashboardSummaryDTO[]>}
- */
-export function DashboardList() {
-    return $Call.ByID(3754972983).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType10($result);
-    }));
-}
-
-/**
- * DashboardRemoveWidget removes a widget from a dashboard
- * @param {string} dashboardID
- * @param {string} widgetID
- * @returns {$CancellablePromise<model$0.DashboardDTO>}
- */
-export function DashboardRemoveWidget(dashboardID, widgetID) {
-    return $Call.ByID(566927315, dashboardID, widgetID).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType8($result);
-    }));
-}
-
-/**
- * DashboardUpdate updates a dashboard
- * @param {model$0.DashboardDTO} dashboard
- * @returns {$CancellablePromise<model$0.DashboardDTO>}
- */
-export function DashboardUpdate(dashboard) {
-    return $Call.ByID(2825532286, dashboard).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType8($result);
-    }));
+export function DeleteDashboard(id) {
+    return $Call.ByID(4208315966, id);
 }
 
 /**
@@ -232,7 +169,7 @@ export function DeleteSession(id) {
  */
 export function DiscoverLocalModels() {
     return $Call.ByID(103805991).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType13($result);
+        return $$createType12($result);
     }));
 }
 
@@ -245,13 +182,47 @@ export function EventPublisher() {
 }
 
 /**
+ * ExecuteChartQuery executes a chart query
+ * @param {string} chartID
+ * @returns {$CancellablePromise<model$0.QueryResult | null>}
+ */
+export function ExecuteChartQuery(chartID) {
+    return $Call.ByID(1164265472, chartID).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType14($result);
+    }));
+}
+
+/**
+ * ExecuteSQL executes a SQL query against a connection
+ * @param {string} connectionID
+ * @param {string} query
+ * @returns {$CancellablePromise<model$0.QueryResult | null>}
+ */
+export function ExecuteSQL(connectionID, query) {
+    return $Call.ByID(1232017720, connectionID, query).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType14($result);
+    }));
+}
+
+/**
  * ExportData exports all data to a ZIP file
  * @param {string} outputDir
  * @returns {$CancellablePromise<chat$0.ExportResult | null>}
  */
 export function ExportData(outputDir) {
     return $Call.ByID(860473431, outputDir).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType15($result);
+        return $$createType16($result);
+    }));
+}
+
+/**
+ * ExtractInputFields extracts potential input fields from a SQL query
+ * @param {string} sqlQuery
+ * @returns {$CancellablePromise<model$0.ExtractedFieldDTO[]>}
+ */
+export function ExtractInputFields(sqlQuery) {
+    return $Call.ByID(156669619, sqlQuery).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType18($result);
     }));
 }
 
@@ -271,7 +242,40 @@ export function GetActiveModel() {
  */
 export function GetConfig() {
     return $Call.ByID(2654247657).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType17($result);
+        return $$createType20($result);
+    }));
+}
+
+/**
+ * GetDashboard retrieves a dashboard by ID
+ * @param {string} id
+ * @returns {$CancellablePromise<model$0.DashboardDTO | null>}
+ */
+export function GetDashboard(id) {
+    return $Call.ByID(3146681477, id).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType22($result);
+    }));
+}
+
+/**
+ * GetDashboardCharts returns charts for a dashboard
+ * @param {string} dashboardID
+ * @returns {$CancellablePromise<model$0.PinnedChart[]>}
+ */
+export function GetDashboardCharts(dashboardID) {
+    return $Call.ByID(2742806024, dashboardID).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType24($result);
+    }));
+}
+
+/**
+ * GetDashboardInputs returns dashboard inputs
+ * @param {string} dashboardID
+ * @returns {$CancellablePromise<model$0.DashboardInput[]>}
+ */
+export function GetDashboardInputs(dashboardID) {
+    return $Call.ByID(72633464, dashboardID).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType26($result);
     }));
 }
 
@@ -290,8 +294,17 @@ export function GetRegistryVersion() {
  */
 export function GetSession(id) {
     return $Call.ByID(3473491909, id).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType7($result);
+        return $$createType9($result);
     }));
+}
+
+/**
+ * GetSessionDraft retrieves the draft content for a session
+ * @param {string} sessionID
+ * @returns {$CancellablePromise<string>}
+ */
+export function GetSessionDraft(sessionID) {
+    return $Call.ByID(1851191084, sessionID);
 }
 
 /**
@@ -303,7 +316,7 @@ export function GetSession(id) {
  */
 export function GetSessionMessages(sessionID, offset, limit) {
     return $Call.ByID(1090062805, sessionID, offset, limit).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType19($result);
+        return $$createType28($result);
     }));
 }
 
@@ -322,7 +335,7 @@ export function HasConnections() {
  */
 export function ImportData(zipPath) {
     return $Call.ByID(4183342504, zipPath).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType21($result);
+        return $$createType30($result);
     }));
 }
 
@@ -340,12 +353,23 @@ export function ImportLocalModel(name, provider, baseUrl) {
 }
 
 /**
+ * ListDashboards returns all dashboards for a connection
+ * @param {string} connectionID
+ * @returns {$CancellablePromise<model$0.Dashboard[]>}
+ */
+export function ListDashboards(connectionID) {
+    return $Call.ByID(2568411512, connectionID).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType31($result);
+    }));
+}
+
+/**
  * ListModelConfigurations returns all enabled model configurations
  * @returns {$CancellablePromise<($models.ModelConfigDTO | null)[]>}
  */
 export function ListModelConfigurations() {
     return $Call.ByID(3738240577).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType22($result);
+        return $$createType32($result);
     }));
 }
 
@@ -355,7 +379,23 @@ export function ListModelConfigurations() {
  */
 export function ListSessionGroups() {
     return $Call.ByID(3218985495).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType24($result);
+        return $$createType34($result);
+    }));
+}
+
+/**
+ * PinSQLToDashboard pins a SQL query to a dashboard
+ * @param {string} dashboardID
+ * @param {string} messageID
+ * @param {string} title
+ * @param {string} chartType
+ * @param {string} sqlQuery
+ * @param {{ [_ in string]?: any }} config
+ * @returns {$CancellablePromise<model$0.PinnedChart | null>}
+ */
+export function PinSQLToDashboard(dashboardID, messageID, title, chartType, sqlQuery, config) {
+    return $Call.ByID(2818824339, dashboardID, messageID, title, chartType, sqlQuery, config).then(/** @type {($result: any) => any} */(($result) => {
+        return $$createType35($result);
     }));
 }
 
@@ -415,13 +455,33 @@ export function RenameSession(id, name) {
 }
 
 /**
+ * SaveDashboardInputs saves dashboard inputs
+ * @param {string} dashboardID
+ * @param {model$0.DashboardInput[]} inputs
+ * @returns {$CancellablePromise<void>}
+ */
+export function SaveDashboardInputs(dashboardID, inputs) {
+    return $Call.ByID(1899926309, dashboardID, inputs);
+}
+
+/**
+ * SaveSessionDraft persists draft content for a session
+ * @param {string} sessionID
+ * @param {string} draft
+ * @returns {$CancellablePromise<void>}
+ */
+export function SaveSessionDraft(sessionID, draft) {
+    return $Call.ByID(4075044987, sessionID, draft);
+}
+
+/**
  * SearchSessions searches sessions by name
  * @param {string} query
  * @returns {$CancellablePromise<model$0.ChatSession[]>}
  */
 export function SearchSessions(query) {
     return $Call.ByID(3050339212, query).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType25($result);
+        return $$createType36($result);
     }));
 }
 
@@ -436,7 +496,7 @@ export function SearchSessions(query) {
  */
 export function SendMessage(sessionID, role, content, modelID, metadata) {
     return $Call.ByID(2883233506, sessionID, role, content, modelID, metadata).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType26($result);
+        return $$createType37($result);
     }));
 }
 
@@ -447,6 +507,17 @@ export function SendMessage(sessionID, role, content, modelID, metadata) {
  */
 export function SetActiveModel(modelConfigID) {
     return $Call.ByID(3882543334, modelConfigID);
+}
+
+/**
+ * SetAutoRefresh sets auto-refresh for a dashboard
+ * @param {string} dashboardID
+ * @param {boolean} enabled
+ * @param {number} intervalSeconds
+ * @returns {$CancellablePromise<void>}
+ */
+export function SetAutoRefresh(dashboardID, enabled, intervalSeconds) {
+    return $Call.ByID(2331855367, dashboardID, enabled, intervalSeconds);
 }
 
 /**
@@ -485,7 +556,7 @@ export function SetModelEnabled(id, enabled) {
  */
 export function SwitchModel(sessionID, newModelConfigID) {
     return $Call.ByID(505674074, sessionID, newModelConfigID).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType28($result);
+        return $$createType39($result);
     }));
 }
 
@@ -531,7 +602,7 @@ export function SystemSetConfig(key, value) {
  */
 export function SystemStatus() {
     return $Call.ByID(3061303258).then(/** @type {($result: any) => any} */(($result) => {
-        return $$createType29($result);
+        return $$createType40($result);
     }));
 }
 
@@ -582,9 +653,28 @@ export function Text2SqlLoadMore(sessionID, connectionID, sql, offset) {
  */
 export function Text2SqlPollEvents(sessionID) {
     return $Call.ByID(325012176, sessionID).then(/** @type {($result: any) => any} */(($result) => {
-        $result[0] = $$createType30($result[0]);
+        $result[0] = $$createType41($result[0]);
         return $result;
     }));
+}
+
+/**
+ * UnpinChart removes a chart from a dashboard
+ * @param {string} chartID
+ * @returns {$CancellablePromise<void>}
+ */
+export function UnpinChart(chartID) {
+    return $Call.ByID(3771328891, chartID);
+}
+
+/**
+ * UpdateChartType updates the chart type of a pinned chart
+ * @param {string} chartID
+ * @param {string} chartType
+ * @returns {$CancellablePromise<void>}
+ */
+export function UpdateChartType(chartID, chartType) {
+    return $Call.ByID(4146355032, chartID, chartType);
 }
 
 /**
@@ -604,6 +694,27 @@ export function UpdateConfig(cfg) {
  */
 export function UpdateConnectionPassword(connectionID, newPassword) {
     return $Call.ByID(996005561, connectionID, newPassword);
+}
+
+/**
+ * UpdateDashboard updates a dashboard
+ * @param {string} id
+ * @param {string} name
+ * @param {string} description
+ * @returns {$CancellablePromise<void>}
+ */
+export function UpdateDashboard(id, name, description) {
+    return $Call.ByID(1658310364, id, name, description);
+}
+
+/**
+ * UpdateDashboardLayout updates dashboard layout
+ * @param {string} dashboardID
+ * @param {model$0.LayoutItem[]} layout
+ * @returns {$CancellablePromise<void>}
+ */
+export function UpdateDashboardLayout(dashboardID, layout) {
+    return $Call.ByID(1562493362, dashboardID, layout);
 }
 
 /**
@@ -674,28 +785,39 @@ const $$createType2 = model$0.ConnectionProfileDTO.createFrom;
 const $$createType3 = $Create.Map($Create.Any, $Create.Any);
 const $$createType4 = $Create.Array($$createType2);
 const $$createType5 = model$0.ConnectionTestResult.createFrom;
-const $$createType6 = model$0.ChatSession.createFrom;
+const $$createType6 = model$0.Dashboard.createFrom;
 const $$createType7 = $Create.Nullable($$createType6);
-const $$createType8 = model$0.DashboardDTO.createFrom;
-const $$createType9 = model$0.DashboardSummaryDTO.createFrom;
-const $$createType10 = $Create.Array($$createType9);
-const $$createType11 = model$0.LocalModelInfo.createFrom;
-const $$createType12 = $Create.Nullable($$createType11);
-const $$createType13 = $Create.Array($$createType12);
-const $$createType14 = chat$0.ExportResult.createFrom;
-const $$createType15 = $Create.Nullable($$createType14);
-const $$createType16 = model$0.AppConfigFile.createFrom;
-const $$createType17 = $Create.Nullable($$createType16);
-const $$createType18 = model$0.ChatMessage.createFrom;
-const $$createType19 = $Create.Array($$createType18);
-const $$createType20 = chat$0.ImportResult.createFrom;
-const $$createType21 = $Create.Nullable($$createType20);
-const $$createType22 = $Create.Array($$createType1);
-const $$createType23 = model$0.SessionGroup.createFrom;
+const $$createType8 = model$0.ChatSession.createFrom;
+const $$createType9 = $Create.Nullable($$createType8);
+const $$createType10 = model$0.LocalModelInfo.createFrom;
+const $$createType11 = $Create.Nullable($$createType10);
+const $$createType12 = $Create.Array($$createType11);
+const $$createType13 = model$0.QueryResult.createFrom;
+const $$createType14 = $Create.Nullable($$createType13);
+const $$createType15 = chat$0.ExportResult.createFrom;
+const $$createType16 = $Create.Nullable($$createType15);
+const $$createType17 = model$0.ExtractedFieldDTO.createFrom;
+const $$createType18 = $Create.Array($$createType17);
+const $$createType19 = model$0.AppConfigFile.createFrom;
+const $$createType20 = $Create.Nullable($$createType19);
+const $$createType21 = model$0.DashboardDTO.createFrom;
+const $$createType22 = $Create.Nullable($$createType21);
+const $$createType23 = model$0.PinnedChart.createFrom;
 const $$createType24 = $Create.Array($$createType23);
-const $$createType25 = $Create.Array($$createType6);
-const $$createType26 = $Create.Nullable($$createType18);
-const $$createType27 = model$0.SwitchModelResult.createFrom;
-const $$createType28 = $Create.Nullable($$createType27);
-const $$createType29 = model$0.SystemStatusDTO.createFrom;
-const $$createType30 = $Create.Array($$createType3);
+const $$createType25 = model$0.DashboardInput.createFrom;
+const $$createType26 = $Create.Array($$createType25);
+const $$createType27 = model$0.ChatMessage.createFrom;
+const $$createType28 = $Create.Array($$createType27);
+const $$createType29 = chat$0.ImportResult.createFrom;
+const $$createType30 = $Create.Nullable($$createType29);
+const $$createType31 = $Create.Array($$createType6);
+const $$createType32 = $Create.Array($$createType1);
+const $$createType33 = model$0.SessionGroup.createFrom;
+const $$createType34 = $Create.Array($$createType33);
+const $$createType35 = $Create.Nullable($$createType23);
+const $$createType36 = $Create.Array($$createType8);
+const $$createType37 = $Create.Nullable($$createType27);
+const $$createType38 = model$0.SwitchModelResult.createFrom;
+const $$createType39 = $Create.Nullable($$createType38);
+const $$createType40 = model$0.SystemStatusDTO.createFrom;
+const $$createType41 = $Create.Array($$createType3);

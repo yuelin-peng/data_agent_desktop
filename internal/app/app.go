@@ -716,3 +716,13 @@ func (a *App) ExtractInputFields(sqlQuery string) ([]model.ExtractedFieldDTO, er
 func (a *App) UpdateChartType(chartID, chartType string) error {
 	return a.dashboardBindings.UpdateChartType(chartID, chartType)
 }
+
+// GetSessionDraft retrieves the draft content for a session
+func (a *App) GetSessionDraft(sessionID string) (string, error) {
+	return a.chatBindings.GetSessionDraft(sessionID)
+}
+
+// SaveSessionDraft persists draft content for a session
+func (a *App) SaveSessionDraft(sessionID, draft string) error {
+	return a.chatBindings.SaveSessionDraft(sessionID, draft)
+}

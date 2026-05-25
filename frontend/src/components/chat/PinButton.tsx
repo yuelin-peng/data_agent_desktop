@@ -1,5 +1,6 @@
-import React, { useState } from 'react'
-import { Pin, Check } from 'lucide-react'
+import React, { useState, useEffect } from 'react'
+import { Pin, Check, Loader2, Plus } from 'lucide-react'
+import * as App from '../../lib/bindings'
 
 interface PinButtonProps {
   messageId: string
@@ -7,51 +8,78 @@ interface PinButtonProps {
   connectionId: string
 }
 
-/** Get the Wails runtime app object (injected at runtime, not from static bindings) */
-function getApp(): any {
-  return (window as any).go?.app?.App
-}
-
 export const PinButton: React.FC<PinButtonProps> = ({ messageId, sqlQuery, connectionId }) => {
-  const [isPinning, setIsPinning] = useState(false)
   const [showModal, setShowModal] = useState(false)
   const [dashboards, setDashboards] = useState<Array<{id: string; name: string}>>([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const [selectedDashboard, setSelectedDashboard] = useState('')
   const [chartTitle, setChartTitle] = useState('')
   const [chartType, setChartType] = useState('bar')
   const [isPinned, setIsPinned] = useState(false)
+  const [pinning, setPinning] = useState(false)
 
-  const handleOpenModal = async () => {
-    setIsPinning(true)
-    try {
-      const app = getApp()
-      if (!app?.ListDashboards) {
-        console.error('Wails runtime not ready: ListDashboards not available')
-        return
+  // Load dashboards whenever modal opens
+  useEffect(() => {
+    if (!showModal) return
+    
+    let cancelled = false
+    setLoading(true)
+    setError(null)
+    
+    const load = async () => {
+      try {
+        const list = await App.ListDashboards(connectionId)
+        if (!cancelled) {
+          setDashboards(list || [])
+        }
+      } catch (err: any) {
+        if (!cancelled) {
+          setError(err?.message || 'Failed to load dashboards')
+          setDashboards([])
+        }
+      } finally {
+        if (!cancelled) setLoading(false)
       }
-      const list = await app.ListDashboards(connectionId)
-      setDashboards(list || [])
-      setShowModal(true)
-    } catch (err) {
-      console.error('Failed to load dashboards:', err)
-    } finally {
-      setIsPinning(false)
     }
+    
+    load()
+    return () => { cancelled = true }
+  }, [showModal, connectionId])
+
+  const handleOpenModal = () => {
+    setShowModal(true)
+    setSelectedDashboard('')
+    setChartTitle('')
+    setError(null)
   }
 
   const handlePin = async () => {
     if (!selectedDashboard || !chartTitle) return
+    setPinning(true)
     try {
-      const app = getApp()
-      if (!app?.PinSQLToDashboard) {
-        console.error('Wails runtime not ready: PinSQLToDashboard not available')
-        return
-      }
-      await app.PinSQLToDashboard(selectedDashboard, messageId, chartTitle, chartType, sqlQuery, {})
+      await App.PinSQLToDashboard(selectedDashboard, messageId, chartTitle, chartType, sqlQuery, {})
       setIsPinned(true)
       setShowModal(false)
-    } catch (err) {
-      console.error('Failed to pin chart:', err)
+    } catch (err: any) {
+      setError(err?.message || 'Failed to pin chart')
+    } finally {
+      setPinning(false)
+    }
+  }
+
+  const handleCreateDashboard = async () => {
+    const name = prompt('Enter dashboard name:')
+    if (!name?.trim()) return
+    setLoading(true)
+    try {
+      const dashboard = await App.CreateDashboard(name.trim(), '', connectionId)
+      setDashboards(prev => [...prev, dashboard])
+      setSelectedDashboard(dashboard.id)
+    } catch (err: any) {
+      setError(err?.message || 'Failed to create dashboard')
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -68,24 +96,47 @@ export const PinButton: React.FC<PinButtonProps> = ({ messageId, sqlQuery, conne
     <>
       <button
         onClick={handleOpenModal}
-        disabled={isPinning}
         className="flex items-center gap-1 px-2 py-1 text-xs text-gray-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded transition"
         title="Pin to dashboard"
       >
         <Pin size={12} />
-        {isPinning ? 'Loading...' : 'Pin'}
+        Pin
       </button>
 
       {showModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white dark:bg-gray-900 rounded-xl p-6 w-96 shadow-xl">
+          <div className="bg-white dark:bg-gray-900 rounded-xl p-6 w-[28rem] shadow-xl max-h-[90vh] overflow-y-auto">
             <h3 className="text-lg font-semibold mb-4 dark:text-gray-200">Pin to Dashboard</h3>
+
+            {error && (
+              <div className="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900/30 rounded-lg text-sm text-red-700 dark:text-red-400">
+                {error}
+              </div>
+            )}
 
             <div className="space-y-3">
               <div>
-                <label className="block text-sm text-gray-600 dark:text-gray-400 mb-1">Dashboard</label>
-                {dashboards.length === 0 ? (
-                  <p className="text-sm text-gray-500 dark:text-gray-500">No dashboards available. Create one first.</p>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-sm text-gray-600 dark:text-gray-400">Dashboard</label>
+                  <button
+                    onClick={handleCreateDashboard}
+                    disabled={loading}
+                    className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-700 disabled:opacity-50"
+                  >
+                    <Plus size={12} />
+                    New
+                  </button>
+                </div>
+                
+                {loading ? (
+                  <div className="flex items-center gap-2 py-2 text-sm text-gray-500">
+                    <Loader2 size={14} className="animate-spin" />
+                    Loading dashboards...
+                  </div>
+                ) : dashboards.length === 0 ? (
+                  <p className="text-sm text-gray-500 dark:text-gray-500 py-2">
+                    {error ? 'Could not load dashboards.' : 'No dashboards yet. Create one first.'}
+                  </p>
                 ) : (
                   <select
                     value={selectedDashboard}
@@ -138,9 +189,10 @@ export const PinButton: React.FC<PinButtonProps> = ({ messageId, sqlQuery, conne
               </button>
               <button
                 onClick={handlePin}
-                disabled={!selectedDashboard || !chartTitle}
-                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
+                disabled={!selectedDashboard || !chartTitle || pinning}
+                className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed"
               >
+                {pinning && <Loader2 size={14} className="animate-spin" />}
                 Pin Chart
               </button>
             </div>

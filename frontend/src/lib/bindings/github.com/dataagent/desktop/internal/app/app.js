@@ -667,6 +667,190 @@ export function ValidateModelAPIKey(modelConfigID) {
     return $Call.ByID(2109539627, modelConfigID);
 }
 
+/**
+ * CreateDashboard creates a new dashboard
+ * @param {string} name
+ * @param {string} description
+ * @param {string} connectionID
+ * @returns {$CancellablePromise<any>}
+ */
+export function CreateDashboard(name, description, connectionID) {
+    return $Call.ByID(1000000001, name, description, connectionID).then(/** @type {($result: any) => any} */(($result) => {
+        return $result;
+    }));
+}
+
+/**
+ * ListDashboards returns all dashboards for a connection
+ * @param {string} connectionID
+ * @returns {$CancellablePromise<any[]>}
+ */
+export function ListDashboards(connectionID) {
+    return $Call.ByID(1000000002, connectionID).then(/** @type {($result: any) => any} */(($result) => {
+        return $result;
+    }));
+}
+
+/**
+ * GetDashboard retrieves a dashboard by ID
+ * @param {string} id
+ * @returns {$CancellablePromise<any>}
+ */
+export function GetDashboard(id) {
+    return $Call.ByID(1000000003, id).then(/** @type {($result: any) => any} */(($result) => {
+        return $result;
+    }));
+}
+
+/**
+ * UpdateDashboard updates a dashboard
+ * @param {string} id
+ * @param {string} name
+ * @param {string} description
+ * @returns {$CancellablePromise<void>}
+ */
+export function UpdateDashboard(id, name, description) {
+    return $Call.ByID(1000000004, id, name, description);
+}
+
+/**
+ * DeleteDashboard deletes a dashboard
+ * @param {string} id
+ * @returns {$CancellablePromise<void>}
+ */
+export function DeleteDashboard(id) {
+    return $Call.ByID(1000000005, id);
+}
+
+/**
+ * PinSQLToDashboard pins a SQL query to a dashboard
+ * @param {string} dashboardID
+ * @param {string} messageID
+ * @param {string} title
+ * @param {string} chartType
+ * @param {string} sqlQuery
+ * @param {{ [_ in string]?: any }} config
+ * @returns {$CancellablePromise<any>}
+ */
+export function PinSQLToDashboard(dashboardID, messageID, title, chartType, sqlQuery, config) {
+    return $Call.ByID(1000000006, dashboardID, messageID, title, chartType, sqlQuery, config).then(/** @type {($result: any) => any} */(($result) => {
+        return $result;
+    }));
+}
+
+/**
+ * UnpinChart removes a chart from a dashboard
+ * @param {string} chartID
+ * @returns {$CancellablePromise<void>}
+ */
+export function UnpinChart(chartID) {
+    return $Call.ByID(1000000007, chartID);
+}
+
+/**
+ * GetDashboardCharts returns charts for a dashboard
+ * @param {string} dashboardID
+ * @returns {$CancellablePromise<any[]>}
+ */
+export function GetDashboardCharts(dashboardID) {
+    return $Call.ByID(1000000008, dashboardID).then(/** @type {($result: any) => any} */(($result) => {
+        return $result;
+    }));
+}
+
+/**
+ * UpdateDashboardLayout updates dashboard layout
+ * @param {string} dashboardID
+ * @param {any[]} layout
+ * @returns {$CancellablePromise<void>}
+ */
+export function UpdateDashboardLayout(dashboardID, layout) {
+    return $Call.ByID(1000000009, dashboardID, layout);
+}
+
+/**
+ * ExecuteChartQuery executes a chart query
+ * @param {string} chartID
+ * @returns {$CancellablePromise<any>}
+ */
+export function ExecuteChartQuery(chartID) {
+    return $Call.ByID(1000000010, chartID).then(/** @type {($result: any) => any} */(($result) => {
+        return $result;
+    }));
+}
+
+/**
+ * SaveDashboardInputs saves dashboard inputs
+ * @param {string} dashboardID
+ * @param {any[]} inputs
+ * @returns {$CancellablePromise<void>}
+ */
+export function SaveDashboardInputs(dashboardID, inputs) {
+    return $Call.ByID(1000000011, dashboardID, inputs);
+}
+
+/**
+ * GetDashboardInputs returns dashboard inputs
+ * @param {string} dashboardID
+ * @returns {$CancellablePromise<any[]>}
+ */
+export function GetDashboardInputs(dashboardID) {
+    return $Call.ByID(1000000012, dashboardID).then(/** @type {($result: any) => any} */(($result) => {
+        return $result;
+    }));
+}
+
+/**
+ * SetAutoRefresh sets auto-refresh for a dashboard
+ * @param {string} dashboardID
+ * @param {boolean} enabled
+ * @param {number} intervalSeconds
+ * @returns {$CancellablePromise<void>}
+ */
+export function SetAutoRefresh(dashboardID, enabled, intervalSeconds) {
+    return $Call.ByID(1000000013, dashboardID, enabled, intervalSeconds);
+}
+
+/**
+ * ExtractInputFields extracts potential input fields from a SQL query
+ * @param {string} sqlQuery
+ * @returns {$CancellablePromise<any[]>}
+ */
+export function ExtractInputFields(sqlQuery) {
+    return $Call.ByID(1000000014, sqlQuery).then(/** @type {($result: any) => any} */(($result) => {
+        return $result;
+    }));
+}
+
+/**
+ * UpdateChartType updates the chart type of a pinned chart
+ * @param {string} chartID
+ * @param {string} chartType
+ * @returns {$CancellablePromise<void>}
+ */
+export function UpdateChartType(chartID, chartType) {
+    return $Call.ByID(1000000015, chartID, chartType);
+}
+
+/**
+ * GetSessionDraft retrieves the draft content for a session
+ * @param {string} sessionID
+ * @returns {$CancellablePromise<string>}
+ */
+export function GetSessionDraft(sessionID) {
+    return $Call.ByID(1000000016, sessionID);
+}
+
+/**
+ * SaveSessionDraft persists draft content for a session
+ * @param {string} sessionID
+ * @param {string} draft
+ * @returns {$CancellablePromise<void>}
+ */
+export function SaveSessionDraft(sessionID, draft) {
+    return $Call.ByID(1000000017, sessionID, draft);
+}
+
 // Private type creation functions
 const $$createType0 = $models.ModelConfigDTO.createFrom;
 const $$createType1 = $Create.Nullable($$createType0);

@@ -144,16 +144,7 @@ export const ChatPage: React.FC = () => {
   // Restore session by ID from backend
   const restoreSessionById = async (sessionId: string): Promise<boolean> => {
     try {
-      // @ts-ignore
-      if (false) return false
-
-      // @ts-ignore
       const session = await App.GetSession(sessionId)
-      if (!session || session.id !== sessionId) {
-        console.warn('[Chat Init] Session not found or mismatch:', sessionId)
-        return false
-      }
-
       return await restoreSessionState(session)
     } catch (err) {
       console.error('[Chat Init] Failed to restore session by ID:', err)

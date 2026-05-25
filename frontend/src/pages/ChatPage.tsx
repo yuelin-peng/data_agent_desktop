@@ -191,6 +191,10 @@ export const ChatPage: React.FC = () => {
       if (draft) setInput(draft)
 
       activeSessionRef.current = sessionId
+
+      // Check if there's a pending pipeline for this session and resume polling
+      await checkAndResumePolling(sessionId)
+
       return true
     } catch (err) {
       console.error('[Chat Init] Failed to restore session state:', err)
@@ -238,6 +242,9 @@ export const ChatPage: React.FC = () => {
       // Update connectionId to match this session
       const connId = session.connectionId || session.ConnectionID || ''
       if (connId) setConnectionId(connId)
+
+      // Check if there's a pending pipeline for this session and resume polling
+      await checkAndResumePolling(sessionId)
     } catch (err) {
       console.error('Failed to select session:', err)
     }
@@ -530,6 +537,26 @@ export const ChatPage: React.FC = () => {
         console.error('Poll error:', err)
       }
     }, 300)
+  }
+
+  // Check if a session has pending pipeline events and resume polling
+  const checkAndResumePolling = async (sessionId: string) => {
+    try {
+      const [events, isDone] = await App.Text2SqlPollEvents(sessionId)
+      if (events && events.length > 0) {
+        await processEvents(events, sessionId)
+      }
+      if (!isDone) {
+        // Pipeline is still running — resume polling
+        setIsProcessing(true)
+        startPolling(sessionId)
+      }
+    } catch (err: any) {
+      // Session not found in store means pipeline is done and cleaned up — this is expected
+      if (!err.message?.includes('session not found')) {
+        console.error('[Chat] Error resuming polling:', err)
+      }
+    }
   }
 
   const renderProcessPanel = (steps: PipelineStep[], tables: string[], sql: string | undefined, error: string | null | undefined, isLive: boolean) => (

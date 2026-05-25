@@ -159,7 +159,8 @@ func (a *App) Text2SqlPollEvents(sessionID string) ([]map[string]interface{}, bo
 	store, ok := sessionStores[sessionID]
 	storesMu.RUnlock()
 	if !ok {
-		return nil, false, fmt.Errorf("session not found")
+		// No active pipeline for this session — this is normal, not an error
+		return nil, true, nil
 	}
 
 	events := store.GetAndClear()

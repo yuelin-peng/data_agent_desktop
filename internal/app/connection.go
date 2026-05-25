@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"log"
 	"time"
 
 	"github.com/dataagent/desktop/internal/model"
@@ -64,6 +65,11 @@ func (a *App) ConnectionCreate(profile model.ConnectionProfileDTO) (model.Connec
 			"Failed to save connection", err.Error())
 	}
 
+	// Also save to SQLite for chat session compatibility
+	if err := a.connectionSQLRepo.Create(&entity); err != nil {
+		log.Printf("Warning: failed to save connection to SQLite: %v", err)
+	}
+
 	return profileToDTO(entity), nil
 }
 
@@ -122,6 +128,45 @@ func (a *App) ConnectionDelete(id string) error {
 		return model.NewError(model.ErrCodeBadGateway,
 			"Failed to delete connection", err.Error())
 	}
+
+	// Also delete from SQLite if exists
+	_ = a.connectionSQLRepo.Delete(id)
+
+	return nil
+}
+
+// UpdateConnectionPassword updates a connection's password with credential rotation
+func (a *App) UpdateConnectionPassword(connectionID, newPassword string) error {
+	profile, err := a.connectionSQLRepo.Get(connectionID)
+	if err != nil {
+		return model.NewError(model.ErrCodeNotFound,
+			"Connection not found", err.Error())
+	}
+
+	// Generate new keyring key
+	newKey := a.keyring.GenerateKeyringKey(connectionID + "_" + fmt.Sprintf("%d", time.Now().Unix()))
+	oldKey := profile.KeyringKey
+
+	// Store new password
+	if err := a.keyring.Set(newKey, newPassword); err != nil {
+		return model.NewError(model.ErrCodeBadGateway,
+			"Failed to store new password", err.Error())
+	}
+
+	// Update profile with new key
+	profile.KeyringKey = newKey
+	if err := a.connectionSQLRepo.Update(profile); err != nil {
+		// Rollback: delete new password
+		_ = a.keyring.Delete(newKey)
+		return model.NewError(model.ErrCodeBadGateway,
+			"Failed to update connection", err.Error())
+	}
+
+	// Schedule old credential deletion (within 24 hours or on next restart)
+	go func() {
+		time.Sleep(24 * time.Hour)
+		_ = a.keyring.Delete(oldKey)
+	}()
 
 	return nil
 }

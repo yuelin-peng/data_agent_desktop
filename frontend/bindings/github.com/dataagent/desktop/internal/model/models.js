@@ -11,20 +11,167 @@ import { Create as $Create } from "@wailsio/runtime";
 import * as time$0 from "../../../../../time/models.js";
 
 /**
- * BusinessMetricDTO represents a custom business metric
+ * AppConfigFile represents the JSON configuration file structure
  */
-export class BusinessMetricDTO {
+export class AppConfigFile {
     /**
-     * Creates a new BusinessMetricDTO instance.
-     * @param {Partial<BusinessMetricDTO>} [$$source = {}] - The source object to create the BusinessMetricDTO.
+     * Creates a new AppConfigFile instance.
+     * @param {Partial<AppConfigFile>} [$$source = {}] - The source object to create the AppConfigFile.
      */
     constructor($$source = {}) {
+        if (!("version" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["version"] = "";
+        }
+        if (!("theme" in $$source)) {
+            /**
+             * @member
+             * @type {ThemeConfig}
+             */
+            this["theme"] = (new ThemeConfig());
+        }
+        if (!("llm" in $$source)) {
+            /**
+             * @member
+             * @type {LLMConfig}
+             */
+            this["llm"] = (new LLMConfig());
+        }
+        if (!("system" in $$source)) {
+            /**
+             * @member
+             * @type {SystemConfig}
+             */
+            this["system"] = (new SystemConfig());
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new AppConfigFile instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {AppConfigFile}
+     */
+    static createFrom($$source = {}) {
+        const $$createField1_0 = $$createType0;
+        const $$createField2_0 = $$createType1;
+        const $$createField3_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("theme" in $$parsedSource) {
+            $$parsedSource["theme"] = $$createField1_0($$parsedSource["theme"]);
+        }
+        if ("llm" in $$parsedSource) {
+            $$parsedSource["llm"] = $$createField2_0($$parsedSource["llm"]);
+        }
+        if ("system" in $$parsedSource) {
+            $$parsedSource["system"] = $$createField3_0($$parsedSource["system"]);
+        }
+        return new AppConfigFile(/** @type {Partial<AppConfigFile>} */($$parsedSource));
+    }
+}
+
+/**
+ * ChatMessage represents a single message within a session
+ */
+export class ChatMessage {
+    /**
+     * Creates a new ChatMessage instance.
+     * @param {Partial<ChatMessage>} [$$source = {}] - The source object to create the ChatMessage.
+     */
+    constructor($$source = {}) {
+        if (!("id" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["id"] = "";
+        }
+        if (!("sessionId" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["sessionId"] = "";
+        }
+        if (!("role" in $$source)) {
+            /**
+             * "user" | "assistant"
+             * @member
+             * @type {string}
+             */
+            this["role"] = "";
+        }
+        if (!("content" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["content"] = "";
+        }
         if (/** @type {any} */(false)) {
             /**
              * @member
+             * @type {string | null | undefined}
+             */
+            this["modelId"] = undefined;
+        }
+        if (!("timestamp" in $$source)) {
+            /**
+             * @member
+             * @type {time$0.Time}
+             */
+            this["timestamp"] = null;
+        }
+        if (!("sequence" in $$source)) {
+            /**
+             * For ordering preservation during export/import
+             * @member
+             * @type {number}
+             */
+            this["sequence"] = 0;
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * JSON-encoded extra data (SQL, results, pipeline state)
+             * @member
              * @type {string | undefined}
              */
-            this["id"] = undefined;
+            this["metadata"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ChatMessage instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ChatMessage}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ChatMessage(/** @type {Partial<ChatMessage>} */($$parsedSource));
+    }
+}
+
+/**
+ * ChatSession represents a conversation thread
+ */
+export class ChatSession {
+    /**
+     * Creates a new ChatSession instance.
+     * @param {Partial<ChatSession>} [$$source = {}] - The source object to create the ChatSession.
+     */
+    constructor($$source = {}) {
+        if (!("id" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["id"] = "";
         }
         if (!("name" in $$source)) {
             /**
@@ -33,39 +180,53 @@ export class BusinessMetricDTO {
              */
             this["name"] = "";
         }
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {string | undefined}
-             */
-            this["description"] = undefined;
-        }
-        if (!("formula" in $$source)) {
+        if (!("connectionId" in $$source)) {
             /**
              * @member
              * @type {string}
              */
-            this["formula"] = "";
+            this["connectionId"] = "";
+        }
+        if (!("connectionName" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["connectionName"] = "";
+        }
+        if (!("createdAt" in $$source)) {
+            /**
+             * @member
+             * @type {time$0.Time}
+             */
+            this["createdAt"] = null;
         }
         if (/** @type {any} */(false)) {
             /**
              * @member
-             * @type {string | undefined}
+             * @type {time$0.Time | null | undefined}
              */
-            this["connectionId"] = undefined;
+            this["deletedAt"] = undefined;
+        }
+        if (!("messageCount" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["messageCount"] = 0;
         }
 
         Object.assign(this, $$source);
     }
 
     /**
-     * Creates a new BusinessMetricDTO instance from a string or object.
+     * Creates a new ChatSession instance from a string or object.
      * @param {any} [$$source = {}]
-     * @returns {BusinessMetricDTO}
+     * @returns {ChatSession}
      */
     static createFrom($$source = {}) {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new BusinessMetricDTO(/** @type {Partial<BusinessMetricDTO>} */($$parsedSource));
+        return new ChatSession(/** @type {Partial<ChatSession>} */($$parsedSource));
     }
 }
 
@@ -249,8 +410,8 @@ export class DashboardDTO {
      * @returns {DashboardDTO}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType1;
-        const $$createField4_0 = $$createType3;
+        const $$createField3_0 = $$createType4;
+        const $$createField4_0 = $$createType6;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("layout" in $$parsedSource) {
             $$parsedSource["layout"] = $$createField3_0($$parsedSource["layout"]);
@@ -315,196 +476,54 @@ export class DashboardSummaryDTO {
 }
 
 /**
- * ExportResultDTO represents an export result
+ * LLMConfig represents language model settings
  */
-export class ExportResultDTO {
+export class LLMConfig {
     /**
-     * Creates a new ExportResultDTO instance.
-     * @param {Partial<ExportResultDTO>} [$$source = {}] - The source object to create the ExportResultDTO.
+     * Creates a new LLMConfig instance.
+     * @param {Partial<LLMConfig>} [$$source = {}] - The source object to create the LLMConfig.
      */
     constructor($$source = {}) {
-        if (!("filePath" in $$source)) {
+        if (!("default_model" in $$source)) {
             /**
              * @member
              * @type {string}
              */
-            this["filePath"] = "";
+            this["default_model"] = "";
         }
-        if (!("fileSizeBytes" in $$source)) {
+        if (!("temperature" in $$source)) {
             /**
              * @member
              * @type {number}
              */
-            this["fileSizeBytes"] = 0;
+            this["temperature"] = 0;
         }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new ExportResultDTO instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {ExportResultDTO}
-     */
-    static createFrom($$source = {}) {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new ExportResultDTO(/** @type {Partial<ExportResultDTO>} */($$parsedSource));
-    }
-}
-
-/**
- * FieldAliasDTO represents a field alias mapping
- */
-export class FieldAliasDTO {
-    /**
-     * Creates a new FieldAliasDTO instance.
-     * @param {Partial<FieldAliasDTO>} [$$source = {}] - The source object to create the FieldAliasDTO.
-     */
-    constructor($$source = {}) {
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {string | undefined}
-             */
-            this["id"] = undefined;
-        }
-        if (!("connectionId" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["connectionId"] = "";
-        }
-        if (!("tableName" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["tableName"] = "";
-        }
-        if (!("columnName" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["columnName"] = "";
-        }
-        if (!("alias" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["alias"] = "";
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {string | undefined}
-             */
-            this["description"] = undefined;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new FieldAliasDTO instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {FieldAliasDTO}
-     */
-    static createFrom($$source = {}) {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new FieldAliasDTO(/** @type {Partial<FieldAliasDTO>} */($$parsedSource));
-    }
-}
-
-/**
- * KnowledgeDocumentDTO represents a knowledge document
- */
-export class KnowledgeDocumentDTO {
-    /**
-     * Creates a new KnowledgeDocumentDTO instance.
-     * @param {Partial<KnowledgeDocumentDTO>} [$$source = {}] - The source object to create the KnowledgeDocumentDTO.
-     */
-    constructor($$source = {}) {
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {string | undefined}
-             */
-            this["id"] = undefined;
-        }
-        if (!("filename" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["filename"] = "";
-        }
-        if (!("chunkCount" in $$source)) {
+        if (!("max_tokens" in $$source)) {
             /**
              * @member
              * @type {number}
              */
-            this["chunkCount"] = 0;
+            this["max_tokens"] = 0;
+        }
+        if (!("provider" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["provider"] = "";
         }
 
         Object.assign(this, $$source);
     }
 
     /**
-     * Creates a new KnowledgeDocumentDTO instance from a string or object.
+     * Creates a new LLMConfig instance from a string or object.
      * @param {any} [$$source = {}]
-     * @returns {KnowledgeDocumentDTO}
+     * @returns {LLMConfig}
      */
     static createFrom($$source = {}) {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new KnowledgeDocumentDTO(/** @type {Partial<KnowledgeDocumentDTO>} */($$parsedSource));
-    }
-}
-
-/**
- * KnowledgeDocumentSummaryDTO represents a knowledge document summary
- */
-export class KnowledgeDocumentSummaryDTO {
-    /**
-     * Creates a new KnowledgeDocumentSummaryDTO instance.
-     * @param {Partial<KnowledgeDocumentSummaryDTO>} [$$source = {}] - The source object to create the KnowledgeDocumentSummaryDTO.
-     */
-    constructor($$source = {}) {
-        if (!("id" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["id"] = "";
-        }
-        if (!("filename" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["filename"] = "";
-        }
-        if (!("createdAt" in $$source)) {
-            /**
-             * @member
-             * @type {time$0.Time}
-             */
-            this["createdAt"] = null;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new KnowledgeDocumentSummaryDTO instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {KnowledgeDocumentSummaryDTO}
-     */
-    static createFrom($$source = {}) {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new KnowledgeDocumentSummaryDTO(/** @type {Partial<KnowledgeDocumentSummaryDTO>} */($$parsedSource));
+        return new LLMConfig(/** @type {Partial<LLMConfig>} */($$parsedSource));
     }
 }
 
@@ -680,12 +699,12 @@ export class Position {
 }
 
 /**
- * QueryRequestDTO represents a natural language query request
+ * SessionGroup represents a Level 1 organizational unit
  */
-export class QueryRequestDTO {
+export class SessionGroup {
     /**
-     * Creates a new QueryRequestDTO instance.
-     * @param {Partial<QueryRequestDTO>} [$$source = {}] - The source object to create the QueryRequestDTO.
+     * Creates a new SessionGroup instance.
+     * @param {Partial<SessionGroup>} [$$source = {}] - The source object to create the SessionGroup.
      */
     constructor($$source = {}) {
         if (!("connectionId" in $$source)) {
@@ -695,165 +714,36 @@ export class QueryRequestDTO {
              */
             this["connectionId"] = "";
         }
-        if (!("naturalLanguage" in $$source)) {
+        if (!("connectionName" in $$source)) {
             /**
              * @member
              * @type {string}
              */
-            this["naturalLanguage"] = "";
+            this["connectionName"] = "";
         }
-        if (/** @type {any} */(false)) {
+        if (!("sessions" in $$source)) {
             /**
              * @member
-             * @type {string | undefined}
+             * @type {ChatSession[]}
              */
-            this["visualizationType"] = undefined;
+            this["sessions"] = [];
         }
 
         Object.assign(this, $$source);
     }
 
     /**
-     * Creates a new QueryRequestDTO instance from a string or object.
+     * Creates a new SessionGroup instance from a string or object.
      * @param {any} [$$source = {}]
-     * @returns {QueryRequestDTO}
+     * @returns {SessionGroup}
      */
     static createFrom($$source = {}) {
+        const $$createField2_0 = $$createType8;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new QueryRequestDTO(/** @type {Partial<QueryRequestDTO>} */($$parsedSource));
-    }
-}
-
-/**
- * QueryResultDTO represents the result of a query execution
- */
-export class QueryResultDTO {
-    /**
-     * Creates a new QueryResultDTO instance.
-     * @param {Partial<QueryResultDTO>} [$$source = {}] - The source object to create the QueryResultDTO.
-     */
-    constructor($$source = {}) {
-        if (!("sessionId" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["sessionId"] = "";
+        if ("sessions" in $$parsedSource) {
+            $$parsedSource["sessions"] = $$createField2_0($$parsedSource["sessions"]);
         }
-        if (!("sql" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["sql"] = "";
-        }
-        if (!("status" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["status"] = "";
-        }
-        if (!("columns" in $$source)) {
-            /**
-             * @member
-             * @type {string[]}
-             */
-            this["columns"] = [];
-        }
-        if (!("rows" in $$source)) {
-            /**
-             * @member
-             * @type {any[][]}
-             */
-            this["rows"] = [];
-        }
-        if (/** @type {any} */(false)) {
-            /**
-             * @member
-             * @type {string | undefined}
-             */
-            this["visualizationType"] = undefined;
-        }
-        if (!("executionTimeMs" in $$source)) {
-            /**
-             * @member
-             * @type {number}
-             */
-            this["executionTimeMs"] = 0;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new QueryResultDTO instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {QueryResultDTO}
-     */
-    static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType4;
-        const $$createField4_0 = $$createType6;
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        if ("columns" in $$parsedSource) {
-            $$parsedSource["columns"] = $$createField3_0($$parsedSource["columns"]);
-        }
-        if ("rows" in $$parsedSource) {
-            $$parsedSource["rows"] = $$createField4_0($$parsedSource["rows"]);
-        }
-        return new QueryResultDTO(/** @type {Partial<QueryResultDTO>} */($$parsedSource));
-    }
-}
-
-/**
- * QuerySessionSummaryDTO represents a query session summary for history
- */
-export class QuerySessionSummaryDTO {
-    /**
-     * Creates a new QuerySessionSummaryDTO instance.
-     * @param {Partial<QuerySessionSummaryDTO>} [$$source = {}] - The source object to create the QuerySessionSummaryDTO.
-     */
-    constructor($$source = {}) {
-        if (!("id" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["id"] = "";
-        }
-        if (!("naturalLanguage" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["naturalLanguage"] = "";
-        }
-        if (!("status" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["status"] = "";
-        }
-        if (!("createdAt" in $$source)) {
-            /**
-             * @member
-             * @type {time$0.Time}
-             */
-            this["createdAt"] = null;
-        }
-
-        Object.assign(this, $$source);
-    }
-
-    /**
-     * Creates a new QuerySessionSummaryDTO instance from a string or object.
-     * @param {any} [$$source = {}]
-     * @returns {QuerySessionSummaryDTO}
-     */
-    static createFrom($$source = {}) {
-        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new QuerySessionSummaryDTO(/** @type {Partial<QuerySessionSummaryDTO>} */($$parsedSource));
+        return new SessionGroup(/** @type {Partial<SessionGroup>} */($$parsedSource));
     }
 }
 
@@ -917,6 +807,60 @@ export class SwitchModelResult {
 }
 
 /**
+ * SystemConfig represents application-wide operational settings
+ */
+export class SystemConfig {
+    /**
+     * Creates a new SystemConfig instance.
+     * @param {Partial<SystemConfig>} [$$source = {}] - The source object to create the SystemConfig.
+     */
+    constructor($$source = {}) {
+        if (!("auto_save_interval" in $$source)) {
+            /**
+             * seconds
+             * @member
+             * @type {number}
+             */
+            this["auto_save_interval"] = 0;
+        }
+        if (!("startup_behavior" in $$source)) {
+            /**
+             * "last_session" | "new_session" | "welcome"
+             * @member
+             * @type {string}
+             */
+            this["startup_behavior"] = "";
+        }
+        if (!("default_data_directory" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["default_data_directory"] = "";
+        }
+        if (!("telemetry_enabled" in $$source)) {
+            /**
+             * @member
+             * @type {boolean}
+             */
+            this["telemetry_enabled"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new SystemConfig instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {SystemConfig}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new SystemConfig(/** @type {Partial<SystemConfig>} */($$parsedSource));
+    }
+}
+
+/**
  * SystemStatusDTO represents system health
  */
 export class SystemStatusDTO {
@@ -976,6 +920,62 @@ export class SystemStatusDTO {
 }
 
 /**
+ * ThemeConfig represents visual appearance settings
+ */
+export class ThemeConfig {
+    /**
+     * Creates a new ThemeConfig instance.
+     * @param {Partial<ThemeConfig>} [$$source = {}] - The source object to create the ThemeConfig.
+     */
+    constructor($$source = {}) {
+        if (!("color_scheme" in $$source)) {
+            /**
+             * "light" | "dark" | "system"
+             * @member
+             * @type {string}
+             */
+            this["color_scheme"] = "";
+        }
+        if (!("font_size" in $$source)) {
+            /**
+             * "small" | "medium" | "large"
+             * @member
+             * @type {string}
+             */
+            this["font_size"] = "";
+        }
+        if (!("density" in $$source)) {
+            /**
+             * "compact" | "comfortable"
+             * @member
+             * @type {string}
+             */
+            this["density"] = "";
+        }
+        if (!("accent_color" in $$source)) {
+            /**
+             * hex color
+             * @member
+             * @type {string}
+             */
+            this["accent_color"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ThemeConfig instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ThemeConfig}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ThemeConfig(/** @type {Partial<ThemeConfig>} */($$parsedSource));
+    }
+}
+
+/**
  * WidgetDTO represents a dashboard widget
  */
 export class WidgetDTO {
@@ -990,13 +990,6 @@ export class WidgetDTO {
              * @type {string | undefined}
              */
             this["id"] = undefined;
-        }
-        if (!("querySessionId" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["querySessionId"] = "";
         }
         if (!("widgetType" in $$source)) {
             /**
@@ -1036,26 +1029,28 @@ export class WidgetDTO {
      * @returns {WidgetDTO}
      */
     static createFrom($$source = {}) {
-        const $$createField4_0 = $$createType7;
-        const $$createField5_0 = $$createType8;
+        const $$createField3_0 = $$createType9;
+        const $$createField4_0 = $$createType10;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("config" in $$parsedSource) {
-            $$parsedSource["config"] = $$createField4_0($$parsedSource["config"]);
+            $$parsedSource["config"] = $$createField3_0($$parsedSource["config"]);
         }
         if ("position" in $$parsedSource) {
-            $$parsedSource["position"] = $$createField5_0($$parsedSource["position"]);
+            $$parsedSource["position"] = $$createField4_0($$parsedSource["position"]);
         }
         return new WidgetDTO(/** @type {Partial<WidgetDTO>} */($$parsedSource));
     }
 }
 
 // Private type creation functions
-const $$createType0 = LayoutItem.createFrom;
-const $$createType1 = $Create.Array($$createType0);
-const $$createType2 = WidgetDTO.createFrom;
-const $$createType3 = $Create.Array($$createType2);
-const $$createType4 = $Create.Array($Create.Any);
-const $$createType5 = $Create.Array($Create.Any);
+const $$createType0 = ThemeConfig.createFrom;
+const $$createType1 = LLMConfig.createFrom;
+const $$createType2 = SystemConfig.createFrom;
+const $$createType3 = LayoutItem.createFrom;
+const $$createType4 = $Create.Array($$createType3);
+const $$createType5 = WidgetDTO.createFrom;
 const $$createType6 = $Create.Array($$createType5);
-const $$createType7 = $Create.Map($Create.Any, $Create.Any);
-const $$createType8 = Position.createFrom;
+const $$createType7 = ChatSession.createFrom;
+const $$createType8 = $Create.Array($$createType7);
+const $$createType9 = $Create.Map($Create.Any, $Create.Any);
+const $$createType10 = Position.createFrom;

@@ -5,8 +5,5 @@ coverage/
 package-lock.json
 yarn.lock
 pnpm-lock.yaml
-*.min.js
-.vite/
-out/
-release/
+*.log
 .DS_Store

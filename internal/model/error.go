@@ -70,6 +70,19 @@ const (
 	ErrCodeContextWindowExceeded = 4401
 )
 
+// Chat/Storage error codes (4500-4599)
+const (
+	ErrCodeSessionNotFound     = 4500
+	ErrCodeSessionCreateFailed = 4501
+	ErrCodeMessageSaveFailed   = 4502
+	ErrCodeInvalidConnection   = 4503
+	ErrCodeExportFailed        = 4504
+	ErrCodeImportFailed        = 4505
+	ErrCodeConfigInvalid       = 4506
+	ErrCodeStorageCorrupted    = 4507
+	ErrCodeDiskFull            = 4508
+)
+
 // NewError creates a new AppError
 func NewError(code int, message, detail string) *AppError {
 	return &AppError{

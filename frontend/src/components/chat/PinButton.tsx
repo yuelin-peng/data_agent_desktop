@@ -31,7 +31,9 @@ export const PinButton: React.FC<PinButtonProps> = ({ messageId, sqlQuery, conne
       try {
         const list = await App.ListDashboards(connectionId)
         if (!cancelled) {
-          setDashboards(list || [])
+          // Bindings return PascalCase fields (ID, Name) from Go structs
+          const mapped = (list || []).map((d: any) => ({ id: d.ID, name: d.Name }))
+          setDashboards(mapped)
         }
       } catch (err: any) {
         if (!cancelled) {
@@ -74,8 +76,14 @@ export const PinButton: React.FC<PinButtonProps> = ({ messageId, sqlQuery, conne
     setLoading(true)
     try {
       const dashboard = await App.CreateDashboard(name.trim(), '', connectionId)
-      setDashboards(prev => [...prev, dashboard])
-      setSelectedDashboard(dashboard.id)
+      if (!dashboard) {
+        setError('Dashboard creation returned empty')
+        return
+      }
+      // Bindings use PascalCase (ID, Name) matching Go struct fields
+      const newDashboard = { id: dashboard.ID, name: dashboard.Name }
+      setDashboards(prev => [...prev, newDashboard])
+      setSelectedDashboard(dashboard.ID)
     } catch (err: any) {
       setError(err?.message || 'Failed to create dashboard')
     } finally {

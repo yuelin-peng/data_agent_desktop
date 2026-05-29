@@ -1,7 +1,14 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useDashboardStore } from '../stores/dashboardStore'
-import { RefreshCw, Trash2, Pin } from 'lucide-react'
+import { Trash2, Pin, Loader2 } from 'lucide-react'
 import * as App from '../lib/bindings'
+import { BarChart } from '../components/charts/BarChart'
+import { LineChart } from '../components/charts/LineChart'
+import { AreaChart } from '../components/charts/AreaChart'
+import { PieChart } from '../components/charts/PieChart'
+import { ScatterChart } from '../components/charts/ScatterChart'
+import { TableChart } from '../components/charts/TableChart'
+import { KpiCard } from '../components/charts/KpiCard'
 
 /** Map a PinnedChart from Go (PascalCase) to UI-friendly camelCase */
 function mapChart(c: any) {
@@ -13,34 +20,116 @@ function mapChart(c: any) {
   }
 }
 
+/** Render the appropriate chart component */
+function ChartRenderer({ chartType, data, columns }: { chartType: string; data: any[]; columns: string[] }) {
+  if (!data || data.length === 0) {
+    return <div className="text-sm text-gray-400 text-center py-4">No data</div>
+  }
+
+  const xKey = columns[0] || 'x'
+  const yKey = columns[1] || 'y'
+
+  switch (chartType) {
+    case 'bar':
+      return <BarChart data={data} xAxisKey={xKey} yAxisKey={yKey} />
+    case 'line':
+      return <LineChart data={data} xAxisKey={xKey} yAxisKey={yKey} />
+    case 'area':
+      return <AreaChart data={data} xAxisKey={xKey} yAxisKey={yKey} />
+    case 'pie':
+      return <PieChart data={data} nameKey={xKey} valueKey={yKey} />
+    case 'scatter':
+      return <ScatterChart data={data} xAxisKey={xKey} yAxisKey={yKey} />
+    case 'table':
+      return <TableChart data={data} columns={columns} />
+    case 'metric':
+      return <KpiCard data={data} valueKey={yKey} />
+    default:
+      return <div className="text-sm text-gray-400 text-center py-4">Unknown chart type: {chartType}</div>
+  }
+}
+
 export default function DashboardCanvas() {
   const { activeDashboard, charts, setCharts } = useDashboardStore()
+  const [chartData, setChartData] = useState<Record<string, { columns: string[]; rows: any[] }>>({})
   const [loading, setLoading] = useState(false)
+  const mountedRef = useRef(true)
 
   useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
+
+  // Load chart list + data when dashboard changes
+  useEffect(() => {
     if (!activeDashboard?.id) return
-    let cancelled = false
-    setLoading(true)
-    const load = async () => {
+
+    const loadAll = async () => {
+      setLoading(true)
+      setChartData({})
+
       try {
+        // 1. Load chart metadata
         const list = await App.GetDashboardCharts(activeDashboard.id)
-        if (!cancelled) {
-          setCharts((list || []).map(mapChart))
+        const mappedCharts = (list || []).map(mapChart)
+        if (!mountedRef.current) return
+        setCharts(mappedCharts)
+
+        if (mappedCharts.length === 0) {
+          setLoading(false)
+          return
         }
+
+        // 2. Execute all SQL queries in parallel
+        const results = await Promise.all(
+          mappedCharts.map(async (chart: any) => {
+            try {
+              const result = await App.ExecuteChartQuery(chart.id)
+              return {
+                id: chart.id,
+                data: {
+                  columns: result?.Columns || [],
+                  rows: result?.Rows || [],
+                },
+              }
+            } catch (err: any) {
+              // Ignore context-canceled errors from unmounts
+              if (err?.message?.includes('context canceled')) {
+                return { id: chart.id, data: { columns: [], rows: [] } }
+              }
+              console.error(`Chart ${chart.id} query failed:`, err)
+              return { id: chart.id, data: { columns: [], rows: [] } }
+            }
+          })
+        )
+
+        if (!mountedRef.current) return
+
+        // 3. Batch-update all chart data at once
+        const newData: Record<string, { columns: string[]; rows: any[] }> = {}
+        for (const r of results) {
+          newData[r.id] = r.data
+        }
+        setChartData(newData)
       } catch (err) {
-        console.error('Failed to load charts:', err)
+        console.error('Failed to load dashboard:', err)
       } finally {
-        if (!cancelled) setLoading(false)
+        if (mountedRef.current) setLoading(false)
       }
     }
-    load()
-    return () => { cancelled = true }
+
+    loadAll()
   }, [activeDashboard?.id, setCharts])
 
   const handleDeleteChart = async (chartId: string) => {
     try {
       await App.UnpinChart(chartId)
       setCharts(charts.filter((c: any) => c.id !== chartId))
+      setChartData(prev => {
+        const next = { ...prev }
+        delete next[chartId]
+        return next
+      })
     } catch (err) {
       console.error('Failed to unpin chart:', err)
     }
@@ -58,20 +147,12 @@ export default function DashboardCanvas() {
     <div className="p-4 h-full flex flex-col">
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-xl font-bold text-gray-900 dark:text-gray-100">{activeDashboard.name}</h2>
-        <button
-          onClick={() => {
-            if (!activeDashboard?.id) return
-            setLoading(true)
-            App.GetDashboardCharts(activeDashboard.id)
-              .then((list: any) => setCharts((list || []).map(mapChart)))
-              .catch((err: any) => console.error('Refresh failed:', err))
-              .finally(() => setLoading(false))
-          }}
-          className="p-2 text-gray-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg transition"
-          title="Refresh"
-        >
-          <RefreshCw size={18} className={loading ? 'animate-spin' : ''} />
-        </button>
+        {loading && (
+          <div className="flex items-center gap-2 text-sm text-gray-500">
+            <Loader2 size={16} className="animate-spin" />
+            Loading charts...
+          </div>
+        )}
       </div>
 
       {charts.length === 0 ? (
@@ -86,29 +167,45 @@ export default function DashboardCanvas() {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 overflow-y-auto">
-          {charts.map((chart: any) => (
-            <div
-              key={chart.id}
-              className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden"
-            >
-              <div className="flex items-center justify-between px-4 py-2 border-b border-gray-100 dark:border-gray-800">
-                <span className="text-sm font-medium text-gray-700 dark:text-gray-300">{chart.title}</span>
-                <button
-                  onClick={() => handleDeleteChart(chart.id)}
-                  className="p-1 text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded transition"
-                  title="Unpin chart"
-                >
-                  <Trash2 size={14} />
-                </button>
+          {charts.map((chart: any) => {
+            const data = chartData[chart.id]
+
+            return (
+              <div
+                key={chart.id}
+                className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden"
+              >
+                <div className="flex items-center justify-between px-4 py-2 border-b border-gray-100 dark:border-gray-800">
+                  <span className="text-sm font-medium text-gray-700 dark:text-gray-300">{chart.title}</span>
+                  <div className="flex items-center gap-1">
+                    {loading && !data && (
+                      <Loader2 size={14} className="animate-spin text-gray-400" />
+                    )}
+                    <button
+                      onClick={() => handleDeleteChart(chart.id)}
+                      className="p-1 text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded transition"
+                      title="Unpin chart"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
+                <div className="p-4" style={{ height: '300px' }}>
+                  {loading && !data ? (
+                    <div className="flex items-center justify-center h-full">
+                      <Loader2 size={24} className="animate-spin text-gray-400" />
+                    </div>
+                  ) : (
+                    <ChartRenderer
+                      chartType={chart.chartType}
+                      data={data?.rows || []}
+                      columns={data?.columns || []}
+                    />
+                  )}
+                </div>
               </div>
-              <div className="p-4">
-                <div className="text-xs text-gray-400 dark:text-gray-500 mb-2">{chart.chartType}</div>
-                <pre className="text-xs font-mono text-gray-600 dark:text-gray-400 bg-gray-50 dark:bg-gray-800 p-2 rounded overflow-auto">
-                  {chart.sqlQuery}
-                </pre>
-              </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
       )}
     </div>

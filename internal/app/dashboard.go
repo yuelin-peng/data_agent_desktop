@@ -30,12 +30,11 @@ func NewDashboardBindings(dashboardRepo *repository.DashboardSQLiteRepository, q
 }
 
 // CreateDashboard creates a new dashboard
-func (d *DashboardBindings) CreateDashboard(name, description, connectionID string) (*model.Dashboard, error) {
+func (d *DashboardBindings) CreateDashboard(name, description string) (*model.Dashboard, error) {
 	dashboard := &model.Dashboard{
 		ID:                         uuid.New().String(),
 		Name:                       name,
 		Description:                description,
-		ConnectionID:               connectionID,
 		LayoutJSON:                 "[]",
 		AutoRefreshEnabled:         false,
 		AutoRefreshIntervalSeconds: 30,
@@ -50,9 +49,9 @@ func (d *DashboardBindings) CreateDashboard(name, description, connectionID stri
 	return dashboard, nil
 }
 
-// ListDashboards returns all non-deleted dashboards for a connection
-func (d *DashboardBindings) ListDashboards(connectionID string) ([]model.Dashboard, error) {
-	return d.dashboardRepo.ListByConnection(connectionID)
+// ListAllDashboards returns all non-deleted dashboards
+func (d *DashboardBindings) ListAllDashboards() ([]model.Dashboard, error) {
+	return d.dashboardRepo.ListAll()
 }
 
 // GetDashboard retrieves a dashboard by ID with its charts
@@ -99,7 +98,7 @@ func (d *DashboardBindings) DeleteDashboard(id string) error {
 }
 
 // PinSQLToDashboard pins a SQL query as a chart on a dashboard
-func (d *DashboardBindings) PinSQLToDashboard(dashboardID, messageID, title, chartType, sqlQuery string, config map[string]interface{}) (*model.PinnedChart, error) {
+func (d *DashboardBindings) PinSQLToDashboard(dashboardID, messageID, connectionID, title, chartType, sqlQuery string, config map[string]interface{}) (*model.PinnedChart, error) {
 	configJSON, _ := json.Marshal(config)
 	positionJSON, _ := json.Marshal(map[string]interface{}{"x": 0, "y": 0, "w": 6, "h": 4})
 
@@ -107,6 +106,7 @@ func (d *DashboardBindings) PinSQLToDashboard(dashboardID, messageID, title, cha
 		ID:           uuid.New().String(),
 		DashboardID:  dashboardID,
 		MessageID:    messageID,
+		ConnectionID: connectionID,
 		Title:        title,
 		ChartType:    chartType,
 		SQLQuery:     sqlQuery,
@@ -165,19 +165,13 @@ func (d *DashboardBindings) ExecuteChartQuery(chartID string) (*model.QueryResul
 			"Chart ID: "+chartID)
 	}
 
-	// Get dashboard for connection ID
-	dashboard, err := d.dashboardRepo.Get(chart.DashboardID)
-	if err != nil {
-		return nil, err
-	}
-
 	if d.queryExecutor == nil {
 		return nil, model.NewError(model.ErrCodeQueryExecutionFailed,
 			"Query executor not available.",
 			"")
 	}
 
-	return d.queryExecutor.ExecuteSQL(dashboard.ConnectionID, chart.SQLQuery)
+	return d.queryExecutor.ExecuteSQL(chart.ConnectionID, chart.SQLQuery)
 }
 
 // ChartQueryResult pairs a chart ID with its executed query result
@@ -201,11 +195,6 @@ func (d *DashboardBindings) ExecuteDashboardCharts(dashboardID string) ([]ChartQ
 		return []ChartQueryResult{}, nil
 	}
 
-	dashboard, err := d.dashboardRepo.Get(dashboardID)
-	if err != nil {
-		return nil, err
-	}
-
 	if d.queryExecutor == nil {
 		return nil, model.NewError(model.ErrCodeQueryExecutionFailed,
 			"Query executor not available.",
@@ -214,7 +203,7 @@ func (d *DashboardBindings) ExecuteDashboardCharts(dashboardID string) ([]ChartQ
 
 	results := make([]ChartQueryResult, len(charts))
 	for i, chart := range charts {
-		result, err := d.queryExecutor.ExecuteSQL(dashboard.ConnectionID, chart.SQLQuery)
+		result, err := d.queryExecutor.ExecuteSQL(chart.ConnectionID, chart.SQLQuery)
 		if err != nil {
 			results[i] = ChartQueryResult{
 				ChartID: chart.ID,

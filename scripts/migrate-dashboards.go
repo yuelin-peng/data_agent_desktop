@@ -62,13 +62,12 @@ func main() {
 	migratedCount := 0
 	for _, old := range oldDashboards {
 		newDash := &model.Dashboard{
-			ID:           old.ID,
-			Name:         old.Name,
-			Description:  old.Description,
-			ConnectionID: "", // Will need to be set manually or inferred
-			LayoutJSON:   old.LayoutJSON,
-			CreatedAt:    old.CreatedAt,
-			UpdatedAt:    old.UpdatedAt,
+			ID:          old.ID,
+			Name:        old.Name,
+			Description: old.Description,
+			LayoutJSON:  old.LayoutJSON,
+			CreatedAt:   old.CreatedAt,
+			UpdatedAt:   old.UpdatedAt,
 		}
 
 		if err := newRepo.Create(newDash); err != nil {

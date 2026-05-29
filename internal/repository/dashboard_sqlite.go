@@ -30,8 +30,8 @@ func (r *DashboardSQLiteRepository) Create(dashboard *model.Dashboard) error {
 	dashboard.UpdatedAt = now
 
 	_, err := r.db.Exec(
-		"INSERT INTO dashboards (id, name, description, connection_id, layout_json, auto_refresh_enabled, auto_refresh_interval_seconds, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		dashboard.ID, dashboard.Name, dashboard.Description, dashboard.ConnectionID, dashboard.LayoutJSON,
+		"INSERT INTO dashboards (id, name, description, layout_json, auto_refresh_enabled, auto_refresh_interval_seconds, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+		dashboard.ID, dashboard.Name, dashboard.Description, dashboard.LayoutJSON,
 		dashboard.AutoRefreshEnabled, dashboard.AutoRefreshIntervalSeconds, dashboard.CreatedAt, dashboard.UpdatedAt,
 	)
 	return err
@@ -42,9 +42,9 @@ func (r *DashboardSQLiteRepository) Get(id string) (*model.Dashboard, error) {
 	var d model.Dashboard
 	var deletedAt sql.NullTime
 	err := r.db.QueryRow(
-		"SELECT id, name, description, connection_id, layout_json, auto_refresh_enabled, auto_refresh_interval_seconds, created_at, updated_at, deleted_at FROM dashboards WHERE id = ?",
+		"SELECT id, name, description, layout_json, auto_refresh_enabled, auto_refresh_interval_seconds, created_at, updated_at, deleted_at FROM dashboards WHERE id = ?",
 		id,
-	).Scan(&d.ID, &d.Name, &d.Description, &d.ConnectionID, &d.LayoutJSON, &d.AutoRefreshEnabled, &d.AutoRefreshIntervalSeconds, &d.CreatedAt, &d.UpdatedAt, &deletedAt)
+	).Scan(&d.ID, &d.Name, &d.Description, &d.LayoutJSON, &d.AutoRefreshEnabled, &d.AutoRefreshIntervalSeconds, &d.CreatedAt, &d.UpdatedAt, &deletedAt)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, fmt.Errorf("dashboard not found")
@@ -57,11 +57,10 @@ func (r *DashboardSQLiteRepository) Get(id string) (*model.Dashboard, error) {
 	return &d, nil
 }
 
-// ListByConnection returns all non-deleted dashboards for a connection
-func (r *DashboardSQLiteRepository) ListByConnection(connectionID string) ([]model.Dashboard, error) {
+// ListAll returns all non-deleted dashboards
+func (r *DashboardSQLiteRepository) ListAll() ([]model.Dashboard, error) {
 	rows, err := r.db.Query(
-		"SELECT id, name, description, connection_id, layout_json, auto_refresh_enabled, auto_refresh_interval_seconds, created_at, updated_at FROM dashboards WHERE connection_id = ? AND deleted_at IS NULL ORDER BY updated_at DESC",
-		connectionID,
+		"SELECT id, name, description, layout_json, auto_refresh_enabled, auto_refresh_interval_seconds, created_at, updated_at FROM dashboards WHERE deleted_at IS NULL ORDER BY updated_at DESC",
 	)
 	if err != nil {
 		return nil, err
@@ -71,7 +70,7 @@ func (r *DashboardSQLiteRepository) ListByConnection(connectionID string) ([]mod
 	var dashboards []model.Dashboard
 	for rows.Next() {
 		var d model.Dashboard
-		if err := rows.Scan(&d.ID, &d.Name, &d.Description, &d.ConnectionID, &d.LayoutJSON, &d.AutoRefreshEnabled, &d.AutoRefreshIntervalSeconds, &d.CreatedAt, &d.UpdatedAt); err != nil {
+		if err := rows.Scan(&d.ID, &d.Name, &d.Description, &d.LayoutJSON, &d.AutoRefreshEnabled, &d.AutoRefreshIntervalSeconds, &d.CreatedAt, &d.UpdatedAt); err != nil {
 			return nil, err
 		}
 		dashboards = append(dashboards, d)
@@ -83,8 +82,8 @@ func (r *DashboardSQLiteRepository) ListByConnection(connectionID string) ([]mod
 func (r *DashboardSQLiteRepository) Update(dashboard *model.Dashboard) error {
 	dashboard.UpdatedAt = time.Now()
 	_, err := r.db.Exec(
-		"UPDATE dashboards SET name = ?, description = ?, connection_id = ?, layout_json = ?, auto_refresh_enabled = ?, auto_refresh_interval_seconds = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL",
-		dashboard.Name, dashboard.Description, dashboard.ConnectionID, dashboard.LayoutJSON,
+		"UPDATE dashboards SET name = ?, description = ?, layout_json = ?, auto_refresh_enabled = ?, auto_refresh_interval_seconds = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL",
+		dashboard.Name, dashboard.Description, dashboard.LayoutJSON,
 		dashboard.AutoRefreshEnabled, dashboard.AutoRefreshIntervalSeconds, dashboard.UpdatedAt, dashboard.ID,
 	)
 	return err
@@ -110,8 +109,8 @@ func (r *DashboardSQLiteRepository) PinChart(chart *model.PinnedChart) error {
 	chart.UpdatedAt = now
 
 	_, err := r.db.Exec(
-		"INSERT INTO pinned_charts (id, dashboard_id, message_id, title, chart_type, sql_query, config_json, position_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-		chart.ID, chart.DashboardID, chart.MessageID, chart.Title, chart.ChartType, chart.SQLQuery,
+		"INSERT INTO pinned_charts (id, dashboard_id, message_id, connection_id, title, chart_type, sql_query, config_json, position_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		chart.ID, chart.DashboardID, chart.MessageID, chart.ConnectionID, chart.Title, chart.ChartType, chart.SQLQuery,
 		chart.ConfigJSON, chart.PositionJSON, chart.CreatedAt, chart.UpdatedAt,
 	)
 	return err
@@ -120,7 +119,7 @@ func (r *DashboardSQLiteRepository) PinChart(chart *model.PinnedChart) error {
 // GetCharts returns all charts for a dashboard
 func (r *DashboardSQLiteRepository) GetCharts(dashboardID string) ([]model.PinnedChart, error) {
 	rows, err := r.db.Query(
-		"SELECT id, dashboard_id, message_id, title, chart_type, sql_query, config_json, position_json, created_at, updated_at FROM pinned_charts WHERE dashboard_id = ? ORDER BY created_at DESC",
+		"SELECT id, dashboard_id, message_id, connection_id, title, chart_type, sql_query, config_json, position_json, created_at, updated_at FROM pinned_charts WHERE dashboard_id = ? ORDER BY created_at DESC",
 		dashboardID,
 	)
 	if err != nil {
@@ -131,7 +130,7 @@ func (r *DashboardSQLiteRepository) GetCharts(dashboardID string) ([]model.Pinne
 	var charts []model.PinnedChart
 	for rows.Next() {
 		var c model.PinnedChart
-		if err := rows.Scan(&c.ID, &c.DashboardID, &c.MessageID, &c.Title, &c.ChartType, &c.SQLQuery, &c.ConfigJSON, &c.PositionJSON, &c.CreatedAt, &c.UpdatedAt); err != nil {
+		if err := rows.Scan(&c.ID, &c.DashboardID, &c.MessageID, &c.ConnectionID, &c.Title, &c.ChartType, &c.SQLQuery, &c.ConfigJSON, &c.PositionJSON, &c.CreatedAt, &c.UpdatedAt); err != nil {
 			return nil, err
 		}
 		charts = append(charts, c)
@@ -143,9 +142,9 @@ func (r *DashboardSQLiteRepository) GetCharts(dashboardID string) ([]model.Pinne
 func (r *DashboardSQLiteRepository) GetChartByID(chartID string) (*model.PinnedChart, error) {
 	var c model.PinnedChart
 	err := r.db.QueryRow(
-		"SELECT id, dashboard_id, message_id, title, chart_type, sql_query, config_json, position_json, created_at, updated_at FROM pinned_charts WHERE id = ?",
+		"SELECT id, dashboard_id, message_id, connection_id, title, chart_type, sql_query, config_json, position_json, created_at, updated_at FROM pinned_charts WHERE id = ?",
 		chartID,
-	).Scan(&c.ID, &c.DashboardID, &c.MessageID, &c.Title, &c.ChartType, &c.SQLQuery, &c.ConfigJSON, &c.PositionJSON, &c.CreatedAt, &c.UpdatedAt)
+	).Scan(&c.ID, &c.DashboardID, &c.MessageID, &c.ConnectionID, &c.Title, &c.ChartType, &c.SQLQuery, &c.ConfigJSON, &c.PositionJSON, &c.CreatedAt, &c.UpdatedAt)
 	if err != nil {
 		if err == sql.ErrNoRows {
 			return nil, fmt.Errorf("chart not found")

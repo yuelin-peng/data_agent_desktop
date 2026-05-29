@@ -115,11 +115,10 @@ export function ConnectionTest(profile) {
  * CreateDashboard creates a new dashboard
  * @param {string} name
  * @param {string} description
- * @param {string} connectionID
  * @returns {$CancellablePromise<model$0.Dashboard | null>}
  */
-export function CreateDashboard(name, description, connectionID) {
-    return $Call.ByID(1043239327, name, description, connectionID).then(/** @type {($result: any) => any} */(($result) => {
+export function CreateDashboard(name, description) {
+    return $Call.ByID(1043239327, name, description).then(/** @type {($result: any) => any} */(($result) => {
         return $$createType7($result);
     }));
 }
@@ -364,12 +363,11 @@ export function ImportLocalModel(name, provider, baseUrl) {
 }
 
 /**
- * ListDashboards returns all dashboards for a connection
- * @param {string} connectionID
+ * ListAllDashboards returns all dashboards
  * @returns {$CancellablePromise<model$0.Dashboard[]>}
  */
-export function ListDashboards(connectionID) {
-    return $Call.ByID(2568411512, connectionID).then(/** @type {($result: any) => any} */(($result) => {
+export function ListAllDashboards() {
+    return $Call.ByID(2106340049).then(/** @type {($result: any) => any} */(($result) => {
         return $$createType33($result);
     }));
 }
@@ -398,14 +396,15 @@ export function ListSessionGroups() {
  * PinSQLToDashboard pins a SQL query to a dashboard
  * @param {string} dashboardID
  * @param {string} messageID
+ * @param {string} connectionID
  * @param {string} title
  * @param {string} chartType
  * @param {string} sqlQuery
  * @param {{ [_ in string]?: any }} config
  * @returns {$CancellablePromise<model$0.PinnedChart | null>}
  */
-export function PinSQLToDashboard(dashboardID, messageID, title, chartType, sqlQuery, config) {
-    return $Call.ByID(2818824339, dashboardID, messageID, title, chartType, sqlQuery, config).then(/** @type {($result: any) => any} */(($result) => {
+export function PinSQLToDashboard(dashboardID, messageID, connectionID, title, chartType, sqlQuery, config) {
+    return $Call.ByID(2818824339, dashboardID, messageID, connectionID, title, chartType, sqlQuery, config).then(/** @type {($result: any) => any} */(($result) => {
         return $$createType37($result);
     }));
 }

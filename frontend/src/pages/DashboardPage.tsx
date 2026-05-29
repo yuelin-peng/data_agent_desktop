@@ -97,7 +97,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ dashboardId }) => 
   const handleCreateDashboard = async () => {
     if (!newDashboardName.trim()) return
     try {
-      await App.CreateDashboard(newDashboardName.trim(), '', '')
+      await App.CreateDashboard(newDashboardName.trim(), '')
       setShowCreateModal(false)
       setNewDashboardName('')
     } catch (err) {

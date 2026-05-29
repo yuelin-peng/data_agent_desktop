@@ -85,6 +85,7 @@ func NewApp() *App {
 		{Version: "001", SQL: getInitialSchemaSQL()},
 		{Version: "002", SQL: getAddMessageMetadataSQL()},
 		{Version: "003", SQL: getChatDashboardIntegrationSQL()},
+		{Version: "004", Func: getFixDashboardSchemaV004()},
 	}
 	if err := sqliteDB.Migrate(migrations); err != nil {
 		panic("failed to run database migrations: " + err.Error())
@@ -239,7 +240,6 @@ func getChatDashboardIntegrationSQL() string {
 		id TEXT PRIMARY KEY,
 		name TEXT NOT NULL,
 		description TEXT,
-		connection_id TEXT NOT NULL,
 		layout_json TEXT NOT NULL DEFAULT '[]',
 		auto_refresh_enabled BOOLEAN NOT NULL DEFAULT 0,
 		auto_refresh_interval_seconds INTEGER NOT NULL DEFAULT 30,
@@ -247,12 +247,12 @@ func getChatDashboardIntegrationSQL() string {
 		updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 		deleted_at TIMESTAMP
 	);
-	CREATE INDEX IF NOT EXISTS idx_dashboards_connection ON dashboards(connection_id);
 	CREATE INDEX IF NOT EXISTS idx_dashboards_deleted ON dashboards(deleted_at) WHERE deleted_at IS NULL;
 	CREATE TABLE IF NOT EXISTS pinned_charts (
 		id TEXT PRIMARY KEY,
 		dashboard_id TEXT NOT NULL,
 		message_id TEXT NOT NULL,
+		connection_id TEXT NOT NULL,
 		title TEXT NOT NULL,
 		chart_type TEXT NOT NULL CHECK(chart_type IN ('bar','line','area','pie','table','metric','scatter')),
 		sql_query TEXT NOT NULL,
@@ -274,6 +274,48 @@ func getChatDashboardIntegrationSQL() string {
 		updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 	);
 	CREATE INDEX IF NOT EXISTS idx_inputs_dashboard ON dashboard_inputs(dashboard_id);`
+}
+
+// getFixDashboardSchemaV004 fixes the schema for databases that ran the old v003 migration
+// where pinned_charts was missing the connection_id column and dashboards had connection_id
+func getFixDashboardSchemaV004() func(*sql.Tx) error {
+	return func(tx *sql.Tx) error {
+		// Check if pinned_charts has connection_id column
+		var hasConnectionID bool
+		rows, err := tx.Query("SELECT name FROM pragma_table_info('pinned_charts') WHERE name = 'connection_id'")
+		if err != nil {
+			return err
+		}
+		hasConnectionID = rows.Next()
+		rows.Close()
+
+		if !hasConnectionID {
+			// Add connection_id to pinned_charts with default empty string
+			if _, err := tx.Exec("ALTER TABLE pinned_charts ADD COLUMN connection_id TEXT NOT NULL DEFAULT ''"); err != nil {
+				return fmt.Errorf("failed to add connection_id to pinned_charts: %w", err)
+			}
+		}
+
+		// Check if dashboards has connection_id column (old schema) and drop it if present
+		rows, err = tx.Query("SELECT name FROM pragma_table_info('dashboards') WHERE name = 'connection_id'")
+		if err != nil {
+			return err
+		}
+		hasDashboardConnID := rows.Next()
+		rows.Close()
+
+		if hasDashboardConnID {
+			// Drop the index on connection_id first, then drop the column
+			if _, err := tx.Exec("DROP INDEX IF EXISTS idx_dashboards_connection"); err != nil {
+				return fmt.Errorf("failed to drop idx_dashboards_connection: %w", err)
+			}
+			if _, err := tx.Exec("ALTER TABLE dashboards DROP COLUMN connection_id"); err != nil {
+				return fmt.Errorf("failed to drop connection_id from dashboards: %w", err)
+			}
+		}
+
+		return nil
+	}
 }
 
 // migrateConnectionsIfNeeded migrates FileDB connections to SQLite on first run
@@ -643,13 +685,13 @@ func (a *App) ExecuteSQL(connectionID, query string) (*model.QueryResult, error)
 // ==================== Dashboard Bindings ====================
 
 // CreateDashboard creates a new dashboard
-func (a *App) CreateDashboard(name, description, connectionID string) (*model.Dashboard, error) {
-	return a.dashboardBindings.CreateDashboard(name, description, connectionID)
+func (a *App) CreateDashboard(name, description string) (*model.Dashboard, error) {
+	return a.dashboardBindings.CreateDashboard(name, description)
 }
 
-// ListDashboards returns all dashboards for a connection
-func (a *App) ListDashboards(connectionID string) ([]model.Dashboard, error) {
-	return a.dashboardBindings.ListDashboards(connectionID)
+// ListAllDashboards returns all dashboards
+func (a *App) ListAllDashboards() ([]model.Dashboard, error) {
+	return a.dashboardBindings.ListAllDashboards()
 }
 
 // GetDashboard retrieves a dashboard by ID
@@ -668,8 +710,8 @@ func (a *App) DeleteDashboard(id string) error {
 }
 
 // PinSQLToDashboard pins a SQL query to a dashboard
-func (a *App) PinSQLToDashboard(dashboardID, messageID, title, chartType, sqlQuery string, config map[string]interface{}) (*model.PinnedChart, error) {
-	return a.dashboardBindings.PinSQLToDashboard(dashboardID, messageID, title, chartType, sqlQuery, config)
+func (a *App) PinSQLToDashboard(dashboardID, messageID, connectionID, title, chartType, sqlQuery string, config map[string]interface{}) (*model.PinnedChart, error) {
+	return a.dashboardBindings.PinSQLToDashboard(dashboardID, messageID, connectionID, title, chartType, sqlQuery, config)
 }
 
 // UnpinChart removes a chart from a dashboard

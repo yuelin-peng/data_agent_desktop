@@ -31,7 +31,7 @@ export const PinButton: React.FC<PinButtonProps> = ({ messageId, sqlQuery, conne
     
     const load = async () => {
       try {
-        const list = await App.ListDashboards(connectionId)
+        const list = await App.ListAllDashboards()
         if (!cancelled) {
           // Bindings return PascalCase fields (ID, Name) from Go structs
           const mapped = (list || []).map((d: any) => ({ id: d.ID, name: d.Name }))
@@ -49,7 +49,7 @@ export const PinButton: React.FC<PinButtonProps> = ({ messageId, sqlQuery, conne
     
     load()
     return () => { cancelled = true }
-  }, [showModal, connectionId])
+  }, [showModal])
 
   const handleOpenModal = () => {
     setShowModal(true)
@@ -62,7 +62,7 @@ export const PinButton: React.FC<PinButtonProps> = ({ messageId, sqlQuery, conne
     if (!selectedDashboard || !chartTitle) return
     setPinning(true)
     try {
-      await App.PinSQLToDashboard(selectedDashboard, messageId, chartTitle, chartType, sqlQuery, {})
+      await App.PinSQLToDashboard(selectedDashboard, messageId, connectionId, chartTitle, chartType, sqlQuery, {})
       setIsPinned(true)
       setShowModal(false)
     } catch (err: any) {
@@ -80,7 +80,7 @@ export const PinButton: React.FC<PinButtonProps> = ({ messageId, sqlQuery, conne
     setLoading(true)
     setError(null)
     try {
-      const dashboard = await App.CreateDashboard(newDashboardName.trim(), '', connectionId)
+      const dashboard = await App.CreateDashboard(newDashboardName.trim(), '')
       if (!dashboard) {
         setError('Dashboard creation returned empty')
         return

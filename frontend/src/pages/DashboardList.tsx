@@ -10,23 +10,13 @@ export default function DashboardListPage() {
     const loadAll = async () => {
       setLoading(true)
       try {
-        // Get all connections, then load dashboards for each
-        const connections = await App.ConnectionList()
-        const all: Array<{ id: string; name: string; description?: string }> = []
-        for (const conn of connections || []) {
-          try {
-            const list = await App.ListDashboards(conn.id)
-            const mapped = (list || []).map((d: any) => ({
-              id: d.ID,
-              name: d.Name,
-              description: d.Description,
-            }))
-            all.push(...mapped)
-          } catch {
-            // Ignore per-connection errors
-          }
-        }
-        setDashboards(all)
+        const list = await App.ListAllDashboards()
+        const mapped = (list || []).map((d: any) => ({
+          id: d.ID,
+          name: d.Name,
+          description: d.Description,
+        }))
+        setDashboards(mapped)
       } catch (err) {
         console.error('Failed to load dashboards:', err)
       } finally {

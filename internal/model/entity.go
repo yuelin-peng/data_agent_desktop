@@ -17,12 +17,11 @@ type ConnectionProfile struct {
 	UpdatedAt      time.Time
 }
 
-// Dashboard represents a saved dashboard
+// Dashboard represents a saved dashboard (global, not tied to a connection)
 type Dashboard struct {
 	ID                         string
 	Name                       string
 	Description                string
-	ConnectionID               string
 	LayoutJSON                 string
 	AutoRefreshEnabled         bool
 	AutoRefreshIntervalSeconds int
@@ -36,6 +35,7 @@ type PinnedChart struct {
 	ID           string
 	DashboardID  string
 	MessageID    string
+	ConnectionID string
 	Title        string
 	ChartType    string
 	SQLQuery     string

@@ -2,7 +2,6 @@ package integration
 
 import (
 	"testing"
-	"time"
 
 	"github.com/dataagent/desktop/internal/model"
 	"github.com/dataagent/desktop/internal/repository"
@@ -17,11 +16,10 @@ func TestDashboardPinning_CRUD(t *testing.T) {
 
 	// Run migrations
 	migrations := []repository.Migration{
-		{Version: "001", SQL: `CREATE TABLE dashboards (
+		{Version: "001", SQL: `		CREATE TABLE dashboards (
 			id TEXT PRIMARY KEY,
 			name TEXT NOT NULL,
 			description TEXT,
-			connection_id TEXT NOT NULL,
 			layout_json TEXT NOT NULL DEFAULT '[]',
 			auto_refresh_enabled BOOLEAN NOT NULL DEFAULT 0,
 			auto_refresh_interval_seconds INTEGER NOT NULL DEFAULT 30,
@@ -33,6 +31,7 @@ func TestDashboardPinning_CRUD(t *testing.T) {
 			id TEXT PRIMARY KEY,
 			dashboard_id TEXT NOT NULL,
 			message_id TEXT NOT NULL,
+			connection_id TEXT NOT NULL,
 			title TEXT NOT NULL,
 			chart_type TEXT NOT NULL,
 			sql_query TEXT NOT NULL,
@@ -48,10 +47,9 @@ func TestDashboardPinning_CRUD(t *testing.T) {
 
 	// Create dashboard
 	dashboard := &model.Dashboard{
-		ID:           uuid.New().String(),
-		Name:         "Sales Dashboard",
-		ConnectionID: "conn-1",
-		LayoutJSON:   "[]",
+		ID:         uuid.New().String(),
+		Name:       "Sales Dashboard",
+		LayoutJSON: "[]",
 	}
 	require.NoError(t, repo.Create(dashboard))
 
@@ -60,6 +58,7 @@ func TestDashboardPinning_CRUD(t *testing.T) {
 		ID:           uuid.New().String(),
 		DashboardID:  dashboard.ID,
 		MessageID:    "msg-1",
+		ConnectionID: "conn-1",
 		Title:        "Monthly Revenue",
 		ChartType:    "bar",
 		SQLQuery:     "SELECT month, revenue FROM sales",
@@ -88,7 +87,7 @@ func TestDashboardPinning_CRUD(t *testing.T) {
 	// Verify dashboard is soft deleted
 	_, err = repo.Get(dashboard.ID)
 	require.NoError(t, err)
-	list, err := repo.ListByConnection("conn-1")
+	list, err := repo.ListAll()
 	require.NoError(t, err)
 	require.Len(t, list, 0)
 }

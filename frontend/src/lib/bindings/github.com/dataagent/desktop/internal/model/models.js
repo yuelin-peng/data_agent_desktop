@@ -364,7 +364,7 @@ export class ConnectionTestResult {
 }
 
 /**
- * Dashboard represents a saved dashboard
+ * Dashboard represents a saved dashboard (global, not tied to a connection)
  */
 export class Dashboard {
     /**
@@ -392,13 +392,6 @@ export class Dashboard {
              * @type {string}
              */
             this["Description"] = "";
-        }
-        if (!("ConnectionID" in $$source)) {
-            /**
-             * @member
-             * @type {string}
-             */
-            this["ConnectionID"] = "";
         }
         if (!("LayoutJSON" in $$source)) {
             /**
@@ -863,6 +856,13 @@ export class PinnedChart {
              * @type {string}
              */
             this["MessageID"] = "";
+        }
+        if (!("ConnectionID" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["ConnectionID"] = "";
         }
         if (!("Title" in $$source)) {
             /**

@@ -25,12 +25,7 @@ func NewInputService(repo *repository.DashboardSQLiteRepository, executor QueryE
 }
 
 // PopulateDropdown populates dropdown values for a field by executing DISTINCT query
-func (s *InputService) PopulateDropdown(dashboardID, fieldName string) ([]string, error) {
-	dashboard, err := s.repo.Get(dashboardID)
-	if err != nil {
-		return nil, err
-	}
-
+func (s *InputService) PopulateDropdown(connectionID, fieldName string) ([]string, error) {
 	// Build DISTINCT query for the field
 	sqlQuery := fmt.Sprintf("SELECT DISTINCT %s FROM (SELECT * FROM data_source) AS sub ORDER BY %s LIMIT 100", fieldName, fieldName)
 
@@ -38,7 +33,7 @@ func (s *InputService) PopulateDropdown(dashboardID, fieldName string) ([]string
 		return nil, fmt.Errorf("query executor not available")
 	}
 
-	result, err := s.executor.ExecuteSQL(dashboard.ConnectionID, sqlQuery)
+	result, err := s.executor.ExecuteSQL(connectionID, sqlQuery)
 	if err != nil {
 		return nil, err
 	}

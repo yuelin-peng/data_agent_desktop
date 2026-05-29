@@ -24,9 +24,9 @@ func NewService(dashboardRepo *repository.DashboardSQLiteRepository, auditLogger
 	}
 }
 
-// List returns all dashboards for a connection
-func (s *Service) List(connectionID string) ([]model.Dashboard, error) {
-	return s.dashboardRepo.ListByConnection(connectionID)
+// List returns all dashboards
+func (s *Service) List() ([]model.Dashboard, error) {
+	return s.dashboardRepo.ListAll()
 }
 
 // Get returns a dashboard with charts

@@ -24,6 +24,28 @@ func TestSessionManagement_RenameAndDelete(t *testing.T) {
 			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
 			deleted_at TIMESTAMP,
 			draft_content TEXT
+		);
+		CREATE TABLE connection_profiles (
+			id TEXT PRIMARY KEY,
+			name TEXT NOT NULL,
+			db_type TEXT NOT NULL,
+			host TEXT NOT NULL,
+			port INTEGER,
+			database_name TEXT,
+			username TEXT,
+			keyring_key TEXT NOT NULL,
+			sampling_config TEXT,
+			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+			updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+		);
+		CREATE TABLE chat_messages (
+			id TEXT PRIMARY KEY,
+			session_id TEXT NOT NULL,
+			role TEXT NOT NULL,
+			content TEXT NOT NULL,
+			model_id TEXT,
+			timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+			sequence INTEGER NOT NULL DEFAULT 0
 		);`},
 	}
 	require.NoError(t, db.Migrate(migrations))

@@ -4,20 +4,18 @@ import { LayoutDashboard, Plus, Trash2 } from 'lucide-react'
 import * as App from '../../lib/bindings'
 
 interface DashboardListProps {
-  connectionId?: string
   onSelectDashboard: (dashboardId: string) => void
 }
 
-export const DashboardList: React.FC<DashboardListProps> = ({ connectionId, onSelectDashboard }) => {
+export const DashboardList: React.FC<DashboardListProps> = ({ onSelectDashboard }) => {
   const { dashboards, setDashboards, removeDashboard } = useDashboardStore()
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [newName, setNewName] = useState('')
 
   useEffect(() => {
-    if (!connectionId) return
     const loadDashboards = async () => {
       try {
-        const list = await App.ListDashboards(connectionId)
+        const list = await App.ListAllDashboards()
         // Go struct has PascalCase fields (ID, Name) — map to camelCase for UI
         const mapped = (list || []).map((d: any) => ({
           id: d.ID,
@@ -30,13 +28,13 @@ export const DashboardList: React.FC<DashboardListProps> = ({ connectionId, onSe
       }
     }
     loadDashboards()
-  }, [connectionId, setDashboards])
+  }, [setDashboards])
 
   const handleCreate = async () => {
-    if (!newName.trim() || !connectionId) return
+    if (!newName.trim()) return
     try {
-      await App.CreateDashboard(newName.trim(), '', connectionId)
-      const list = await App.ListDashboards(connectionId)
+      await App.CreateDashboard(newName.trim(), '')
+      const list = await App.ListAllDashboards()
       const mapped = (list || []).map((d: any) => ({
         id: d.ID,
         name: d.Name,

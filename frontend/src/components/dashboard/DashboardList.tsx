@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { useDashboardStore } from '../../stores/dashboardStore'
 import { LayoutDashboard, Plus, Trash2 } from 'lucide-react'
+import * as App from '../../lib/bindings'
 
 interface DashboardListProps {
   connectionId?: string
@@ -16,11 +17,14 @@ export const DashboardList: React.FC<DashboardListProps> = ({ connectionId, onSe
     if (!connectionId) return
     const loadDashboards = async () => {
       try {
-        const app = (window as any).go?.app?.App
-        if (app) {
-          const list = await app.ListDashboards(connectionId)
-          setDashboards(list || [])
-        }
+        const list = await App.ListDashboards(connectionId)
+        // Go struct has PascalCase fields (ID, Name) — map to camelCase for UI
+        const mapped = (list || []).map((d: any) => ({
+          id: d.ID,
+          name: d.Name,
+          description: d.Description,
+        }))
+        setDashboards(mapped)
       } catch (err) {
         console.error('Failed to load dashboards:', err)
       }
@@ -31,12 +35,14 @@ export const DashboardList: React.FC<DashboardListProps> = ({ connectionId, onSe
   const handleCreate = async () => {
     if (!newName.trim() || !connectionId) return
     try {
-      const app = (window as any).go?.app?.App
-      if (app) {
-        await app.CreateDashboard(newName.trim(), '', connectionId)
-        const list = await app.ListDashboards(connectionId)
-        setDashboards(list || [])
-      }
+      await App.CreateDashboard(newName.trim(), '', connectionId)
+      const list = await App.ListDashboards(connectionId)
+      const mapped = (list || []).map((d: any) => ({
+        id: d.ID,
+        name: d.Name,
+        description: d.Description,
+      }))
+      setDashboards(mapped)
       setShowCreateModal(false)
       setNewName('')
     } catch (err) {
@@ -47,11 +53,8 @@ export const DashboardList: React.FC<DashboardListProps> = ({ connectionId, onSe
   const handleDelete = async (e: React.MouseEvent, dashboardId: string) => {
     e.stopPropagation()
     try {
-      const app = (window as any).go?.app?.App
-      if (app) {
-        await app.DeleteDashboard(dashboardId)
-        removeDashboard(dashboardId)
-      }
+      await App.DeleteDashboard(dashboardId)
+      removeDashboard(dashboardId)
     } catch (err) {
       console.error('Failed to delete dashboard:', err)
     }

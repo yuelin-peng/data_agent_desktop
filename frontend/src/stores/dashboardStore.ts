@@ -4,11 +4,11 @@ export interface Dashboard {
   id: string
   name: string
   description?: string
-  connectionId: string
-  layout: LayoutItem[]
-  widgets: Widget[]
-  autoRefreshEnabled: boolean
-  autoRefreshIntervalSeconds: number
+  connectionId?: string
+  layout?: LayoutItem[]
+  widgets?: Widget[]
+  autoRefreshEnabled?: boolean
+  autoRefreshIntervalSeconds?: number
 }
 
 export interface LayoutItem {

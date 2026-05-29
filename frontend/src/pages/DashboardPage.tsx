@@ -2,11 +2,26 @@ import React, { useState, useEffect, useCallback } from 'react'
 import { Layout, Layouts, Responsive, WidthProvider } from 'react-grid-layout'
 import { RefreshCw, Settings, Pin, Trash2, Plus } from 'lucide-react'
 import { useDashboardStore } from '../stores/dashboardStore'
+import * as App from '../lib/bindings'
 
 const ResponsiveGridLayout = WidthProvider(Responsive)
 
 interface DashboardPageProps {
   dashboardId?: string
+}
+
+/** Map a PinnedChart from Go (PascalCase) to UI-friendly camelCase */
+function mapChart(c: any) {
+  return {
+    id: c.ID,
+    dashboardId: c.DashboardID,
+    messageId: c.MessageID,
+    title: c.Title,
+    chartType: c.ChartType,
+    sqlQuery: c.SQLQuery,
+    configJson: c.ConfigJSON,
+    positionJson: c.PositionJSON,
+  }
 }
 
 export const DashboardPage: React.FC<DashboardPageProps> = ({ dashboardId }) => {
@@ -20,20 +35,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ dashboardId }) => 
     if (!dashboardId) return
     setIsLoading(true)
     try {
-      // Wails bindings will be injected at runtime
-      const app = (window as any).go?.app?.App
-      if (!app) {
-        console.warn('Wails bindings not available')
-        return
-      }
-      const dashboard = await app.GetDashboard(dashboardId)
+      const dashboard = await App.GetDashboard(dashboardId)
       setActiveDashboard(dashboard)
-      if (dashboard.layout) {
+      if (dashboard?.layout) {
         setLayouts({ lg: dashboard.layout })
       }
-      const chartList = await app.GetDashboardCharts(dashboardId)
-      setCharts(chartList || [])
-      const inputList = await app.GetDashboardInputs(dashboardId)
+      const chartList = await App.GetDashboardCharts(dashboardId)
+      // Go PinnedChart uses PascalCase fields (ID, Title, SQLQuery) — map to camelCase
+      setCharts((chartList || []).map(mapChart))
+      const inputList = await App.GetDashboardInputs(dashboardId)
       setInputs(inputList || [])
     } catch (err) {
       console.error('Failed to load dashboard:', err)
@@ -65,10 +75,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ dashboardId }) => 
   const handleLayoutChange = async (currentLayout: Layout[]) => {
     if (!dashboardId) return
     try {
-      const app = (window as any).go?.app?.App
-      if (app) {
-        await app.UpdateDashboardLayout(dashboardId, currentLayout)
-      }
+      await App.UpdateDashboardLayout(dashboardId, currentLayout)
     } catch (err) {
       console.error('Failed to update layout:', err)
     }
@@ -80,10 +87,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ dashboardId }) => 
 
   const handleDeleteChart = async (chartId: string) => {
     try {
-      const app = (window as any).go?.app?.App
-      if (app) {
-        await app.UnpinChart(chartId)
-      }
+      await App.UnpinChart(chartId)
       setCharts(charts.filter((c: any) => c.id !== chartId))
     } catch (err) {
       console.error('Failed to unpin chart:', err)
@@ -93,10 +97,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ dashboardId }) => 
   const handleCreateDashboard = async () => {
     if (!newDashboardName.trim()) return
     try {
-      const app = (window as any).go?.app?.App
-      if (app) {
-        await app.CreateDashboard(newDashboardName.trim(), '', '')
-      }
+      await App.CreateDashboard(newDashboardName.trim(), '', '')
       setShowCreateModal(false)
       setNewDashboardName('')
     } catch (err) {
@@ -228,6 +229,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ dashboardId }) => 
             {charts.map((chart: any) => (
               <div
                 key={chart.id}
+                data-grid={{ x: 0, y: 0, w: 6, h: 4 }}
                 className="bg-white dark:bg-gray-900 rounded-xl border border-gray-200 dark:border-gray-800 shadow-sm overflow-hidden"
               >
                 <div className="flex items-center justify-between px-4 py-2 border-b border-gray-100 dark:border-gray-800 drag-handle cursor-move">

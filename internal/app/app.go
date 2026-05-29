@@ -726,3 +726,8 @@ func (a *App) GetSessionDraft(sessionID string) (string, error) {
 func (a *App) SaveSessionDraft(sessionID, draft string) error {
 	return a.chatBindings.SaveSessionDraft(sessionID, draft)
 }
+
+// ExecuteDashboardCharts executes all chart queries for a dashboard in a single batch call
+func (a *App) ExecuteDashboardCharts(dashboardID string) ([]ChartQueryResult, error) {
+	return a.dashboardBindings.ExecuteDashboardCharts(dashboardID)
+}

@@ -99,35 +99,26 @@ export default function DashboardCanvas() {
           return
         }
 
-        // 2. Execute all SQL queries in parallel
-        const results = await Promise.all(
-          mappedCharts.map(async (chart: any) => {
-            try {
-              const result = await App.ExecuteChartQuery(chart.id)
-              return {
-                id: chart.id,
-                data: {
-                  columns: result?.Columns || [],
-                  rows: result?.Rows || [],
-                },
-              }
-            } catch (err: any) {
-              // Ignore context-canceled errors from unmounts
-              if (err?.message?.includes('context canceled')) {
-                return { id: chart.id, data: { columns: [], rows: [] } }
-              }
-              console.error(`Chart ${chart.id} query failed:`, err)
-              return { id: chart.id, data: { columns: [], rows: [] } }
-            }
-          })
-        )
+        // 2. Execute all SQL queries in a single batch backend call
+        let batchResults: any[] = []
+        try {
+          batchResults = await App.ExecuteDashboardCharts(activeDashboard.id)
+        } catch (err: any) {
+          console.error('Dashboard chart batch query failed:', err)
+        }
 
         if (!mountedRef.current) return
 
         // 3. Batch-update all chart data at once
         const newData: Record<string, { columns: string[]; rows: any[] }> = {}
-        for (const r of results) {
-          newData[r.id] = r.data
+        for (const r of batchResults || []) {
+          if (r.error) {
+            console.warn(`Chart ${r.chartId} query error:`, r.error)
+          }
+          newData[r.chartId] = {
+            columns: r.columns || [],
+            rows: r.rows || [],
+          }
         }
         setChartData(newData)
       } catch (err) {

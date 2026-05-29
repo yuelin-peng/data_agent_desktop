@@ -180,6 +180,58 @@ func (d *DashboardBindings) ExecuteChartQuery(chartID string) (*model.QueryResul
 	return d.queryExecutor.ExecuteSQL(dashboard.ConnectionID, chart.SQLQuery)
 }
 
+// ChartQueryResult pairs a chart ID with its executed query result
+type ChartQueryResult struct {
+	ChartID string          `json:"chartId"`
+	Columns []string        `json:"columns"`
+	Rows    [][]interface{} `json:"rows"`
+	Error   string          `json:"error,omitempty"`
+}
+
+// ExecuteDashboardCharts executes all chart queries for a dashboard in a single batch call
+func (d *DashboardBindings) ExecuteDashboardCharts(dashboardID string) ([]ChartQueryResult, error) {
+	charts, err := d.dashboardRepo.GetCharts(dashboardID)
+	if err != nil {
+		return nil, model.NewError(model.ErrCodeDashboardNotFound,
+			"Failed to load charts.",
+			err.Error())
+	}
+
+	if len(charts) == 0 {
+		return []ChartQueryResult{}, nil
+	}
+
+	dashboard, err := d.dashboardRepo.Get(dashboardID)
+	if err != nil {
+		return nil, err
+	}
+
+	if d.queryExecutor == nil {
+		return nil, model.NewError(model.ErrCodeQueryExecutionFailed,
+			"Query executor not available.",
+			"")
+	}
+
+	results := make([]ChartQueryResult, len(charts))
+	for i, chart := range charts {
+		result, err := d.queryExecutor.ExecuteSQL(dashboard.ConnectionID, chart.SQLQuery)
+		if err != nil {
+			results[i] = ChartQueryResult{
+				ChartID: chart.ID,
+				Error:   err.Error(),
+			}
+		} else {
+			results[i] = ChartQueryResult{
+				ChartID: chart.ID,
+				Columns: result.Columns,
+				Rows:    result.Rows,
+			}
+		}
+	}
+
+	return results, nil
+}
+
 // SaveDashboardInputs saves global filter inputs for a dashboard
 func (d *DashboardBindings) SaveDashboardInputs(dashboardID string, inputs []model.DashboardInput) error {
 	if err := d.dashboardRepo.SaveInputs(dashboardID, inputs); err != nil {

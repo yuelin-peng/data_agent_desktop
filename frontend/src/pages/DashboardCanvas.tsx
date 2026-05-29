@@ -20,6 +20,22 @@ function mapChart(c: any) {
   }
 }
 
+/** Convert array-based SQL rows (from Go QueryResult) to object-based rows for charts */
+function rowsToObjects(rows: any[], columns: string[]): Array<Record<string, any>> {
+  return rows.map((row) => {
+    const obj: Record<string, any> = {}
+    // Go returns rows as either arrays or objects depending on serialization path
+    if (Array.isArray(row)) {
+      columns.forEach((col, i) => {
+        obj[col] = row[i]
+      })
+    } else {
+      Object.assign(obj, row)
+    }
+    return obj
+  })
+}
+
 /** Render the appropriate chart component */
 function ChartRenderer({ chartType, data, columns }: { chartType: string; data: any[]; columns: string[] }) {
   if (!data || data.length === 0) {
@@ -29,21 +45,24 @@ function ChartRenderer({ chartType, data, columns }: { chartType: string; data: 
   const xKey = columns[0] || 'x'
   const yKey = columns[1] || 'y'
 
+  // Go QueryResult.Rows is [][]interface{} (array of arrays), not objects
+  const objectData = rowsToObjects(data, columns)
+
   switch (chartType) {
     case 'bar':
-      return <BarChart data={data} xAxisKey={xKey} yAxisKey={yKey} />
+      return <BarChart data={objectData} xAxisKey={xKey} yAxisKey={yKey} />
     case 'line':
-      return <LineChart data={data} xAxisKey={xKey} yAxisKey={yKey} />
+      return <LineChart data={objectData} xAxisKey={xKey} yAxisKey={yKey} />
     case 'area':
-      return <AreaChart data={data} xAxisKey={xKey} yAxisKey={yKey} />
+      return <AreaChart data={objectData} xAxisKey={xKey} yAxisKey={yKey} />
     case 'pie':
-      return <PieChart data={data} nameKey={xKey} valueKey={yKey} />
+      return <PieChart data={objectData} nameKey={xKey} valueKey={yKey} />
     case 'scatter':
-      return <ScatterChart data={data} xAxisKey={xKey} yAxisKey={yKey} />
+      return <ScatterChart data={objectData} xAxisKey={xKey} yAxisKey={yKey} />
     case 'table':
-      return <TableChart data={data} columns={columns} />
+      return <TableChart data={objectData} columns={columns} />
     case 'metric':
-      return <KpiCard data={data} valueKey={yKey} />
+      return <KpiCard data={objectData} valueKey={yKey} />
     default:
       return <div className="text-sm text-gray-400 text-center py-4">Unknown chart type: {chartType}</div>
   }

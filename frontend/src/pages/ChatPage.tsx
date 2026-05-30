@@ -92,8 +92,8 @@ export const ChatPage: React.FC = () => {
         // Step 1: Load connections (always needed for the dropdown)
         const connectionList = await loadConnections()
 
-        // Step 2: Load sessions
-        await loadSessions()
+        // Step 2: Load sessions (capture fresh data, don't rely on stale closure)
+        const freshGroups = await loadSessions()
 
         // Step 3: Try to restore from localStorage first (most reliable)
         const persistedSessionId = localStorage.getItem(ACTIVE_SESSION_KEY)
@@ -123,14 +123,15 @@ export const ChatPage: React.FC = () => {
         }
 
         // Step 5: No session to restore — initialize for current or persisted connection
+        // Use freshGroups (not the stale `groups` closure) to find existing sessions
         const targetConnectionId = connectionId || persistedConnectionId || ''
         if (targetConnectionId) {
           console.log('[Chat Init] No session found, initializing for connection:', targetConnectionId)
-          await initializeSessionForConnection(targetConnectionId)
+          await initializeSessionForConnection(targetConnectionId, undefined, freshGroups)
         } else if (connectionList.length > 0) {
           console.log('[Chat Init] No session found, initializing for first connection:', connectionList[0].id)
           setConnectionId(connectionList[0].id)
-          await initializeSessionForConnection(connectionList[0].id)
+          await initializeSessionForConnection(connectionList[0].id, undefined, freshGroups)
         }
       } catch (err) {
         console.error('[Chat Init] Initialization failed:', err)
@@ -210,8 +211,10 @@ export const ChatPage: React.FC = () => {
       // @ts-ignore
       const sessionGroups = await App.ListSessionGroups()
       setGroups(sessionGroups || [])
+      return sessionGroups || []
     } catch (err) {
       console.error('Failed to load sessions:', err)
+      return []
     }
   }
 
@@ -388,12 +391,27 @@ export const ChatPage: React.FC = () => {
     }
   }
 
+  /** Find the most recent session for a connection from a given groups array */
+  const findMostRecentSession = (connId: string, sessionGroups: any[]) => {
+    const group = sessionGroups.find((g: any) => g.connectionId === connId)
+    if (group && group.sessions && group.sessions.length > 0) {
+      return group.sessions[0]
+    }
+    return null
+  }
+
   // Initialize session for a connection: use existing or create new
-  const initializeSessionForConnection = async (connId: string, targetSessionId?: string) => {
+  // Pass freshGroups explicitly to avoid stale closure issues
+  const initializeSessionForConnection = async (
+    connId: string,
+    targetSessionId?: string,
+    freshGroups?: any[]
+  ) => {
     if (!connId) return
 
-    // Check if there's already a session for this connection
-    const existingSession = getMostRecentSessionForConnection(connId)
+    // Use passed-in groups or fall back to the (possibly stale) state
+    const sessionGroups = freshGroups || groups
+    const existingSession = findMostRecentSession(connId, sessionGroups)
 
     if (existingSession) {
       const sessionId = existingSession.id
@@ -414,7 +432,7 @@ export const ChatPage: React.FC = () => {
         console.error('Failed to load session messages:', err)
       }
     } else {
-      // Create a new session for this connection
+      // Create a new session for this connection only if none exists
       try {
         // @ts-ignore
         const session = await App.CreateSession(connId, 'New Session')
@@ -676,16 +694,6 @@ export const ChatPage: React.FC = () => {
     })
   }
 
-  // Get the most recent session for a connection
-  const getMostRecentSessionForConnection = useCallback((connId: string) => {
-    const group = groups.find(g => g.connectionId === connId)
-    if (group && group.sessions.length > 0) {
-      // Sessions are sorted by createdAt DESC, so first is most recent
-      return group.sessions[0]
-    }
-    return null
-  }, [groups])
-
   // Handle connection switch: create session if none exists, else switch to most recent
   const handleCopyMessage = async (messageId: string, content: string) => {
     try {
@@ -708,8 +716,9 @@ export const ChatPage: React.FC = () => {
       return
     }
 
-    // Check if there's an existing session for this connection
-    const existingSession = getMostRecentSessionForConnection(newConnectionId)
+    // Refresh sessions from backend to avoid stale data, then check for existing session
+    const freshGroups = await loadSessions()
+    const existingSession = findMostRecentSession(newConnectionId, freshGroups)
 
     if (existingSession) {
       // Switch to the most recent session
@@ -732,7 +741,7 @@ export const ChatPage: React.FC = () => {
         console.error('Failed to create session for connection:', err)
       }
     }
-  }, [groups, setActiveSession, setMessages, setActiveMessages, loadSessions, getMostRecentSessionForConnection, handleSelectSession])
+  }, [setActiveSession, setMessages, setActiveMessages, loadSessions, handleSelectSession])
 
   const handleSubmit = useCallback(async (e: React.FormEvent) => {
     e.preventDefault()
@@ -742,16 +751,23 @@ export const ChatPage: React.FC = () => {
     let sessionId = activeSession?.id
 
     // If no active session or active session belongs to a different connection,
-    // create a new session for the current connection
+    // check for an existing session first before creating a new one
     if (!sessionId || (activeSession?.connectionId !== connectionId && (activeSession as any)?.ConnectionID !== connectionId)) {
-      try {
-        // @ts-ignore
-        const session = await App.CreateSession(connectionId, input.trim())
-        sessionId = session.id || session.ID
-        setActiveSession(session)
-        await loadSessions()
-      } catch (err: any) {
-        console.error('Failed to create session:', err)
+      const freshGroups = await loadSessions()
+      const existing = findMostRecentSession(connectionId, freshGroups)
+      if (existing) {
+        sessionId = existing.id
+        setActiveSession(existing)
+      } else {
+        try {
+          // @ts-ignore
+          const session = await App.CreateSession(connectionId, input.trim())
+          sessionId = session.id || session.ID
+          setActiveSession(session)
+          await loadSessions()
+        } catch (err: any) {
+          console.error('Failed to create session:', err)
+        }
       }
     }
 

@@ -122,7 +122,7 @@ func (c *SQLiteConnector) Connect(host string, port int, database, username, pas
 
 func (c *SQLiteConnector) Dialect() string { return "sqlite" }
 
-// ConnectorFactory creates connectors by database type
+// ConnectorFactory creates connectors by database type (legacy, backward compatible)
 func ConnectorFactory(dbType string) (Connector, error) {
 	switch dbType {
 	case "mysql":
@@ -138,6 +138,28 @@ func ConnectorFactory(dbType string) (Connector, error) {
 	}
 }
 
+// ConnectorFactoryFromRegistry creates connectors using the provider registry.
+// Falls back to the legacy hardcoded factory for built-in types.
+func ConnectorFactoryFromRegistry(dbType string, registry *ProviderRegistry) (Connector, error) {
+	if registry != nil && registry.IsValidDBType(dbType) {
+		strategyImpl, err := registry.GetConnectorType(dbType)
+		if err == nil {
+			switch strategyImpl {
+			case "mysql":
+				return &MySQLConnector{}, nil
+			case "postgres":
+				return &PostgresConnector{}, nil
+			case "sqlserver":
+				return &SQLServerConnector{}, nil
+			case "sqlite":
+				return &SQLiteConnector{}, nil
+			}
+		}
+	}
+	// Fallback to legacy factory
+	return ConnectorFactory(dbType)
+}
+
 // TestConnection tests a database connection
 func TestConnection(connector Connector, host string, port int, database, username, password string) (time.Duration, error) {
 	start := time.Now()
@@ -146,13 +168,13 @@ func TestConnection(connector Connector, host string, port int, database, userna
 		return 0, err
 	}
 	defer db.Close()
-	
+
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	
+
 	if err := db.PingContext(ctx); err != nil {
 		return 0, err
 	}
-	
+
 	return time.Since(start), nil
 }

@@ -31,12 +31,13 @@ type ModelConfigDTO struct {
 // AppModelBindings provides Wails bindings for model management
 // These methods are bound to the App struct
 type AppModelBindings struct {
-	ctx            context.Context
-	modelRepo      *repository.ModelConfigRepository
-	keyring        *repository.KeyringService
-	registryLoader *llm.RegistryLoader
-	llmClient      *llm.Client
-	activeModelID  string // tracks the user-selected model ID
+	ctx              context.Context
+	modelRepo        *repository.ModelConfigRepository
+	keyring          *repository.KeyringService
+	registryLoader   *llm.RegistryLoader
+	strategyRegistry *llm.StrategyRegistry
+	llmClient        *llm.Client
+	activeModelID    string // tracks the user-selected model ID
 }
 
 // NewAppModelBindings creates model management bindings
@@ -45,14 +46,16 @@ func NewAppModelBindings(
 	modelRepo *repository.ModelConfigRepository,
 	keyring *repository.KeyringService,
 	registryLoader *llm.RegistryLoader,
+	strategyRegistry *llm.StrategyRegistry,
 	llmClient *llm.Client,
 ) *AppModelBindings {
 	return &AppModelBindings{
-		ctx:            ctx,
-		modelRepo:      modelRepo,
-		keyring:        keyring,
-		registryLoader: registryLoader,
-		llmClient:      llmClient,
+		ctx:              ctx,
+		modelRepo:        modelRepo,
+		keyring:          keyring,
+		registryLoader:   registryLoader,
+		strategyRegistry: strategyRegistry,
+		llmClient:        llmClient,
 	}
 }
 
@@ -235,7 +238,18 @@ func (b *AppModelBindings) ValidateModelAPIKey(modelConfigID string) error {
 		_ = json.Unmarshal([]byte(config.CustomHeaders), &headers)
 	}
 
-	return b.llmClient.TestEndpointWithAuth(config.BaseURL, apiKey, headers)
+	strategyConfig := llm.StrategyConfig{
+		BaseURL:       config.BaseURL,
+		APIKey:        apiKey,
+		CustomHeaders: headers,
+	}
+
+	strategy, err := b.strategyRegistry.Get(config.Provider)
+	if err != nil {
+		// Fallback to direct client for backward compatibility
+		return b.llmClient.TestEndpointWithAuth(config.BaseURL, apiKey, headers)
+	}
+	return strategy.TestEndpointWithAuth(strategyConfig)
 }
 
 // RemoveModelAPIKey deletes the stored API key for a configuration
@@ -389,14 +403,36 @@ func (b *AppModelBindings) SwitchModel(sessionID, newModelConfigID string) (*mod
 	}
 
 	// Test endpoint reachability before switching
+	strategyConfig := llm.StrategyConfig{
+		BaseURL:       newModel.BaseURL,
+		CustomHeaders: headers,
+	}
 	if newModel.RequiresAuth {
-		apiKey, _ := b.keyring.Get(newModel.APIKeyKeyringID)
-		if err := b.llmClient.TestEndpointWithAuth(newModel.BaseURL, apiKey, headers); err != nil {
-			return nil, fmt.Errorf("model endpoint unreachable: %w", err)
+		strategyConfig.APIKey, _ = b.keyring.Get(newModel.APIKeyKeyringID)
+	}
+
+	strategy, err := b.strategyRegistry.Get(newModel.Provider)
+	if err != nil {
+		// Fallback to direct client for backward compatibility
+		if newModel.RequiresAuth {
+			apiKey, _ := b.keyring.Get(newModel.APIKeyKeyringID)
+			if err := b.llmClient.TestEndpointWithAuth(newModel.BaseURL, apiKey, headers); err != nil {
+				return nil, fmt.Errorf("model endpoint unreachable: %w", err)
+			}
+		} else {
+			if err := b.llmClient.TestEndpoint(newModel.BaseURL, headers); err != nil {
+				return nil, fmt.Errorf("model endpoint unreachable: %w", err)
+			}
 		}
 	} else {
-		if err := b.llmClient.TestEndpoint(newModel.BaseURL, headers); err != nil {
-			return nil, fmt.Errorf("model endpoint unreachable: %w", err)
+		if newModel.RequiresAuth {
+			if err := strategy.TestEndpointWithAuth(strategyConfig); err != nil {
+				return nil, fmt.Errorf("model endpoint unreachable: %w", err)
+			}
+		} else {
+			if err := strategy.TestEndpoint(strategyConfig); err != nil {
+				return nil, fmt.Errorf("model endpoint unreachable: %w", err)
+			}
 		}
 	}
 

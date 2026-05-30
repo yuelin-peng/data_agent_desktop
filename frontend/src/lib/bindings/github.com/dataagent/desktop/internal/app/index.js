@@ -8,5 +8,6 @@ export {
 };
 
 export {
+    ChartQueryResult,
     ModelConfigDTO
 } from "./models.js";

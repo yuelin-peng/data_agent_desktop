@@ -124,6 +124,28 @@ func (r *ChatSessionRepository) UpdateName(id, name string) error {
 	return err
 }
 
+// GetDraft retrieves the draft content for a session
+func (r *ChatSessionRepository) GetDraft(sessionID string) (string, error) {
+	var draft sql.NullString
+	err := r.db.QueryRow("SELECT draft_content FROM chat_sessions WHERE id = ?", sessionID).Scan(&draft)
+	if err != nil {
+		return "", err
+	}
+	if draft.Valid {
+		return draft.String, nil
+	}
+	return "", nil
+}
+
+// SaveDraft persists draft content for a session
+func (r *ChatSessionRepository) SaveDraft(sessionID, draft string) error {
+	_, err := r.db.Exec(
+		"UPDATE chat_sessions SET draft_content = ? WHERE id = ?",
+		draft, sessionID,
+	)
+	return err
+}
+
 // ListAllGroups returns all non-deleted sessions grouped by connection
 func (r *ChatSessionRepository) ListAllGroups() ([]model.SessionGroup, error) {
 	rows, err := r.db.Query(`

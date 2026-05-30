@@ -7,6 +7,66 @@
 import { Create as $Create } from "@wailsio/runtime";
 
 /**
+ * ChartQueryResult pairs a chart ID with its executed query result
+ */
+export class ChartQueryResult {
+    /**
+     * Creates a new ChartQueryResult instance.
+     * @param {Partial<ChartQueryResult>} [$$source = {}] - The source object to create the ChartQueryResult.
+     */
+    constructor($$source = {}) {
+        if (!("chartId" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["chartId"] = "";
+        }
+        if (!("columns" in $$source)) {
+            /**
+             * @member
+             * @type {string[]}
+             */
+            this["columns"] = [];
+        }
+        if (!("rows" in $$source)) {
+            /**
+             * @member
+             * @type {any[][]}
+             */
+            this["rows"] = [];
+        }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["error"] = undefined;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ChartQueryResult instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ChartQueryResult}
+     */
+    static createFrom($$source = {}) {
+        const $$createField1_0 = $$createType0;
+        const $$createField2_0 = $$createType2;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("columns" in $$parsedSource) {
+            $$parsedSource["columns"] = $$createField1_0($$parsedSource["columns"]);
+        }
+        if ("rows" in $$parsedSource) {
+            $$parsedSource["rows"] = $$createField2_0($$parsedSource["rows"]);
+        }
+        return new ChartQueryResult(/** @type {Partial<ChartQueryResult>} */($$parsedSource));
+    }
+}
+
+/**
  * ModelConfigDTO represents a model configuration for frontend consumption
  * Sensitive fields (API keys) are NEVER included
  */
@@ -105,7 +165,7 @@ export class ModelConfigDTO {
      * @returns {ModelConfigDTO}
      */
     static createFrom($$source = {}) {
-        const $$createField10_0 = $$createType0;
+        const $$createField10_0 = $$createType3;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("customHeaders" in $$parsedSource) {
             $$parsedSource["customHeaders"] = $$createField10_0($$parsedSource["customHeaders"]);
@@ -115,4 +175,7 @@ export class ModelConfigDTO {
 }
 
 // Private type creation functions
-const $$createType0 = $Create.Map($Create.Any, $Create.Any);
+const $$createType0 = $Create.Array($Create.Any);
+const $$createType1 = $Create.Array($Create.Any);
+const $$createType2 = $Create.Array($$createType1);
+const $$createType3 = $Create.Map($Create.Any, $Create.Any);

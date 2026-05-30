@@ -1,8 +1,9 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react'
-import { Send, Loader2, Database, Sparkles, MessageSquare, AlertCircle, CheckCircle, Table, Code, Plus } from 'lucide-react'
+import { Send, Loader2, Database, Sparkles, MessageSquare, AlertCircle, CheckCircle, Table, Code, Plus, Copy, Check } from 'lucide-react'
 import * as App from '../lib/bindings'
 import { ModelConfigModal } from '../components/chat/ModelConfigModal'
 import { SessionSidebar } from '../components/chat/SessionSidebar'
+import { PinButton } from '../components/chat/PinButton'
 import { useSessionStore } from '../stores/sessionStore'
 import { startAutoSave, loadDraft, clearDraft } from '../components/chat/AutoSaveDraft'
 
@@ -45,6 +46,7 @@ export const ChatPage: React.FC = () => {
   const [showModelConfig, setShowModelConfig] = useState(false)
   const [showSidebar, setShowSidebar] = useState(true)
   const [isInitializing, setIsInitializing] = useState(true)
+  const [copiedId, setCopiedId] = useState<string | null>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const activeSessionRef = useRef<string>('')
   const pendingSessionRef = useRef<string>('')
@@ -60,7 +62,8 @@ export const ChatPage: React.FC = () => {
     setGroups, 
     setActiveSession, 
     activeSession, 
-    setActiveMessages
+    setActiveMessages,
+    removeSession
   } = useSessionStore()
 
   // Persist active session to localStorage whenever it changes
@@ -89,8 +92,8 @@ export const ChatPage: React.FC = () => {
         // Step 1: Load connections (always needed for the dropdown)
         const connectionList = await loadConnections()
 
-        // Step 2: Load sessions
-        await loadSessions()
+        // Step 2: Load sessions (capture fresh data, don't rely on stale closure)
+        const freshGroups = await loadSessions()
 
         // Step 3: Try to restore from localStorage first (most reliable)
         const persistedSessionId = localStorage.getItem(ACTIVE_SESSION_KEY)
@@ -120,14 +123,15 @@ export const ChatPage: React.FC = () => {
         }
 
         // Step 5: No session to restore — initialize for current or persisted connection
+        // Use freshGroups (not the stale `groups` closure) to find existing sessions
         const targetConnectionId = connectionId || persistedConnectionId || ''
         if (targetConnectionId) {
           console.log('[Chat Init] No session found, initializing for connection:', targetConnectionId)
-          await initializeSessionForConnection(targetConnectionId)
+          await initializeSessionForConnection(targetConnectionId, undefined, freshGroups)
         } else if (connectionList.length > 0) {
           console.log('[Chat Init] No session found, initializing for first connection:', connectionList[0].id)
           setConnectionId(connectionList[0].id)
-          await initializeSessionForConnection(connectionList[0].id)
+          await initializeSessionForConnection(connectionList[0].id, undefined, freshGroups)
         }
       } catch (err) {
         console.error('[Chat Init] Initialization failed:', err)
@@ -187,7 +191,7 @@ export const ChatPage: React.FC = () => {
       setMessages(restoredMessages)
 
       // Load draft if exists
-      const draft = loadDraft(sessionId)
+      const draft = await loadDraft(sessionId)
       if (draft) setInput(draft)
 
       activeSessionRef.current = sessionId
@@ -207,8 +211,39 @@ export const ChatPage: React.FC = () => {
       // @ts-ignore
       const sessionGroups = await App.ListSessionGroups()
       setGroups(sessionGroups || [])
+      return sessionGroups || []
     } catch (err) {
       console.error('Failed to load sessions:', err)
+      return []
+    }
+  }
+
+  const handleRenameSession = async (sessionId: string, name: string) => {
+    try {
+      // @ts-ignore
+      await App.RenameSession(sessionId, name)
+      await loadSessions()
+    } catch (err) {
+      console.error('Failed to rename session:', err)
+      alert('Failed to rename session')
+    }
+  }
+
+  const handleDeleteSession = async (sessionId: string) => {
+    try {
+      // @ts-ignore
+      await App.DeleteSession(sessionId)
+      removeSession(sessionId)
+      if (activeSession?.id === sessionId) {
+        setActiveSession(null)
+        setMessages([])
+        setActiveMessages([])
+        setInput('')
+        localStorage.removeItem(ACTIVE_SESSION_KEY)
+      }
+    } catch (err) {
+      console.error('Failed to delete session:', err)
+      alert('Failed to delete session')
     }
   }
 
@@ -234,7 +269,7 @@ export const ChatPage: React.FC = () => {
       setMessages(restoredMessages)
 
       // Load draft if exists
-      const draft = loadDraft(sessionId)
+      const draft = await loadDraft(sessionId)
       if (draft) setInput(draft)
 
       activeSessionRef.current = sessionId
@@ -356,12 +391,27 @@ export const ChatPage: React.FC = () => {
     }
   }
 
+  /** Find the most recent session for a connection from a given groups array */
+  const findMostRecentSession = (connId: string, sessionGroups: any[]) => {
+    const group = sessionGroups.find((g: any) => g.connectionId === connId)
+    if (group && group.sessions && group.sessions.length > 0) {
+      return group.sessions[0]
+    }
+    return null
+  }
+
   // Initialize session for a connection: use existing or create new
-  const initializeSessionForConnection = async (connId: string, targetSessionId?: string) => {
+  // Pass freshGroups explicitly to avoid stale closure issues
+  const initializeSessionForConnection = async (
+    connId: string,
+    targetSessionId?: string,
+    freshGroups?: any[]
+  ) => {
     if (!connId) return
 
-    // Check if there's already a session for this connection
-    const existingSession = getMostRecentSessionForConnection(connId)
+    // Use passed-in groups or fall back to the (possibly stale) state
+    const sessionGroups = freshGroups || groups
+    const existingSession = findMostRecentSession(connId, sessionGroups)
 
     if (existingSession) {
       const sessionId = existingSession.id
@@ -382,7 +432,7 @@ export const ChatPage: React.FC = () => {
         console.error('Failed to load session messages:', err)
       }
     } else {
-      // Create a new session for this connection
+      // Create a new session for this connection only if none exists
       try {
         // @ts-ignore
         const session = await App.CreateSession(connId, 'New Session')
@@ -644,17 +694,17 @@ export const ChatPage: React.FC = () => {
     })
   }
 
-  // Get the most recent session for a connection
-  const getMostRecentSessionForConnection = useCallback((connId: string) => {
-    const group = groups.find(g => g.connectionId === connId)
-    if (group && group.sessions.length > 0) {
-      // Sessions are sorted by createdAt DESC, so first is most recent
-      return group.sessions[0]
-    }
-    return null
-  }, [groups])
-
   // Handle connection switch: create session if none exists, else switch to most recent
+  const handleCopyMessage = async (messageId: string, content: string) => {
+    try {
+      await navigator.clipboard.writeText(content)
+      setCopiedId(messageId)
+      setTimeout(() => setCopiedId(null), 2000)
+    } catch (err) {
+      console.error('Failed to copy message:', err)
+    }
+  }
+
   const handleConnectionChange = useCallback(async (newConnectionId: string) => {
     setConnectionId(newConnectionId)
 
@@ -666,8 +716,9 @@ export const ChatPage: React.FC = () => {
       return
     }
 
-    // Check if there's an existing session for this connection
-    const existingSession = getMostRecentSessionForConnection(newConnectionId)
+    // Refresh sessions from backend to avoid stale data, then check for existing session
+    const freshGroups = await loadSessions()
+    const existingSession = findMostRecentSession(newConnectionId, freshGroups)
 
     if (existingSession) {
       // Switch to the most recent session
@@ -690,7 +741,7 @@ export const ChatPage: React.FC = () => {
         console.error('Failed to create session for connection:', err)
       }
     }
-  }, [groups, setActiveSession, setMessages, setActiveMessages, loadSessions, getMostRecentSessionForConnection, handleSelectSession])
+  }, [setActiveSession, setMessages, setActiveMessages, loadSessions, handleSelectSession])
 
   const handleSubmit = useCallback(async (e: React.FormEvent) => {
     e.preventDefault()
@@ -700,16 +751,23 @@ export const ChatPage: React.FC = () => {
     let sessionId = activeSession?.id
 
     // If no active session or active session belongs to a different connection,
-    // create a new session for the current connection
+    // check for an existing session first before creating a new one
     if (!sessionId || (activeSession?.connectionId !== connectionId && (activeSession as any)?.ConnectionID !== connectionId)) {
-      try {
-        // @ts-ignore
-        const session = await App.CreateSession(connectionId, input.trim())
-        sessionId = session.id || session.ID
-        setActiveSession(session)
-        await loadSessions()
-      } catch (err: any) {
-        console.error('Failed to create session:', err)
+      const freshGroups = await loadSessions()
+      const existing = findMostRecentSession(connectionId, freshGroups)
+      if (existing) {
+        sessionId = existing.id
+        setActiveSession(existing)
+      } else {
+        try {
+          // @ts-ignore
+          const session = await App.CreateSession(connectionId, input.trim())
+          sessionId = session.id || session.ID
+          setActiveSession(session)
+          await loadSessions()
+        } catch (err: any) {
+          console.error('Failed to create session:', err)
+        }
       }
     }
 
@@ -727,7 +785,7 @@ export const ChatPage: React.FC = () => {
     }
 
     // Clear draft
-    clearDraft(sessionId)
+    await clearDraft(sessionId)
 
     if (pollIntervalRef.current) clearInterval(pollIntervalRef.current)
 
@@ -772,7 +830,7 @@ export const ChatPage: React.FC = () => {
       const cleanup = startAutoSave(activeSession.id, () => input)
       return cleanup
     }
-  }, [activeSession?.id])
+  }, [activeSession?.id, input])
 
   if (isInitializing) {
     return (
@@ -792,6 +850,8 @@ export const ChatPage: React.FC = () => {
         <SessionSidebar 
           onSelectSession={handleSelectSession}
           onCreateSession={handleCreateSession}
+          onRenameSession={handleRenameSession}
+          onDeleteSession={handleDeleteSession}
         />
       )}
       
@@ -880,18 +940,43 @@ export const ChatPage: React.FC = () => {
                       }`}>
                         <p className="text-[15px] leading-relaxed">{message.content}</p>
                       </div>
-                      <span className={`px-1 text-[11px] text-gray-400 dark:text-gray-500 ${message.role === 'user' ? 'text-right' : ''}`}>
-                        {message.role === 'user' ? 'You' : message.role === 'system' ? 'Error' : 'Assistant'} · {new Date(message.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                      </span>
+                      <div className={`flex items-center gap-2 ${message.role === 'user' ? 'justify-end' : ''}`}>
+                        <span className="px-1 text-[11px] text-gray-400 dark:text-gray-500">
+                          {message.role === 'user' ? 'You' : message.role === 'system' ? 'Error' : 'Assistant'} · {new Date(message.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                        <button
+                          onClick={() => handleCopyMessage(message.id, message.content)}
+                          className="p-1 text-gray-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded transition"
+                          title="Copy message"
+                        >
+                          {copiedId === message.id ? <Check size={12} /> : <Copy size={12} />}
+                        </button>
+                      </div>
                     </div>
                 </div>
                 
                 {message.sql && (
                   <div className="ml-12 mt-3">
                     <div className="bg-gray-900 dark:bg-gray-950 rounded-xl overflow-hidden shadow-sm border border-gray-800">
-                      <div className="flex items-center gap-2 px-4 py-2 bg-gray-800 dark:bg-gray-900 border-b border-gray-700 dark:border-gray-800">
-                        <Code size={14} className="text-gray-400" />
-                        <span className="text-xs font-medium text-gray-400">Generated SQL</span>
+                      <div className="flex items-center justify-between px-4 py-2 bg-gray-800 dark:bg-gray-900 border-b border-gray-700 dark:border-gray-800">
+                        <div className="flex items-center gap-2">
+                          <Code size={14} className="text-gray-400" />
+                          <span className="text-xs font-medium text-gray-400">Generated SQL</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <PinButton
+                            messageId={message.id}
+                            sqlQuery={message.sql}
+                            connectionId={connectionId}
+                          />
+                            <button
+                            onClick={() => handleCopyMessage(message.id, message.sql || '')}
+                            className="flex items-center gap-1 px-2 py-1 text-xs text-gray-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded transition"
+                          >
+                            {copiedId === message.id ? <Check size={12} /> : <Copy size={12} />}
+                            {copiedId === message.id ? 'Copied' : 'Copy'}
+                          </button>
+                        </div>
                       </div>
                       <div className="p-4 overflow-x-auto">
                         <pre className="text-sm font-mono text-green-400">{message.sql}</pre>

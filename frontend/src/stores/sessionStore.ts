@@ -32,7 +32,7 @@ interface SessionStore {
   searchQuery: string
   isLoading: boolean
   hasMoreMessages: boolean
-  draftMessage: string
+  drafts: Record<string, string>
   setGroups: (groups: SessionGroup[]) => void
   setActiveSession: (session: ChatSession | null) => void
   setActiveMessages: (messages: ChatMessage[]) => void
@@ -40,20 +40,21 @@ interface SessionStore {
   setSearchQuery: (query: string) => void
   setIsLoading: (loading: boolean) => void
   setHasMoreMessages: (hasMore: boolean) => void
-  setDraftMessage: (draft: string) => void
+  setDraft: (sessionId: string, draft: string) => void
+  getDraft: (sessionId: string) => string
   addSession: (session: ChatSession) => void
   updateSession: (session: ChatSession) => void
   removeSession: (sessionId: string) => void
 }
 
-export const useSessionStore = create<SessionStore>((set) => ({
+export const useSessionStore = create<SessionStore>((set, get) => ({
   groups: [],
   activeSession: null,
   activeMessages: [],
   searchQuery: '',
   isLoading: false,
   hasMoreMessages: false,
-  draftMessage: '',
+  drafts: {},
   setGroups: (groups) => set({ groups }),
   setActiveSession: (session) => set({ activeSession: session, activeMessages: [] }),
   setActiveMessages: (messages) => set({ activeMessages: messages }),
@@ -61,7 +62,11 @@ export const useSessionStore = create<SessionStore>((set) => ({
   setSearchQuery: (query) => set({ searchQuery: query }),
   setIsLoading: (loading) => set({ isLoading: loading }),
   setHasMoreMessages: (hasMore) => set({ hasMoreMessages: hasMore }),
-  setDraftMessage: (draft) => set({ draftMessage: draft }),
+  setDraft: (sessionId, draft) =>
+    set((state) => ({
+      drafts: { ...state.drafts, [sessionId]: draft },
+    })),
+  getDraft: (sessionId) => get().drafts[sessionId] || '',
   addSession: (session) =>
     set((state) => {
       const groupIndex = state.groups.findIndex((g) => g.connectionId === session.connectionId)
@@ -100,6 +105,8 @@ export const useSessionStore = create<SessionStore>((set) => ({
           sessions: g.sessions.filter((s) => s.id !== sessionId),
         }))
         .filter((g) => g.sessions.length > 0)
-      return { groups: newGroups, activeSession: state.activeSession?.id === sessionId ? null : state.activeSession }
+      const newDrafts = { ...state.drafts }
+      delete newDrafts[sessionId]
+      return { groups: newGroups, activeSession: state.activeSession?.id === sessionId ? null : state.activeSession, drafts: newDrafts }
     }),
 }))

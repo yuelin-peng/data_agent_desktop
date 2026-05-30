@@ -72,15 +72,24 @@ const (
 
 // Chat/Storage error codes (4500-4599)
 const (
-	ErrCodeSessionNotFound     = 4500
-	ErrCodeSessionCreateFailed = 4501
-	ErrCodeMessageSaveFailed   = 4502
-	ErrCodeInvalidConnection   = 4503
-	ErrCodeExportFailed        = 4504
-	ErrCodeImportFailed        = 4505
-	ErrCodeConfigInvalid       = 4506
-	ErrCodeStorageCorrupted    = 4507
-	ErrCodeDiskFull            = 4508
+	ErrCodeSessionNotFound       = 4500
+	ErrCodeSessionCreateFailed   = 4501
+	ErrCodeMessageSaveFailed     = 4502
+	ErrCodeInvalidConnection     = 4503
+	ErrCodeExportFailed          = 4504
+	ErrCodeImportFailed          = 4505
+	ErrCodeConfigInvalid         = 4506
+	ErrCodeStorageCorrupted      = 4507
+	ErrCodeDiskFull              = 4508
+	ErrCodeDashboardNotFound     = 4510
+	ErrCodeDashboardCreateFailed = 4511
+	ErrCodeDashboardUpdateFailed = 4512
+	ErrCodeChartPinFailed        = 4513
+	ErrCodeChartUnpinFailed      = 4514
+	ErrCodeChartNotFound         = 4515
+	ErrCodeInvalidLayout         = 4516
+	ErrCodeInputSaveFailed       = 4517
+	ErrCodeQueryExecutionFailed  = 4518
 )
 
 // NewError creates a new AppError

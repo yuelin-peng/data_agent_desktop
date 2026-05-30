@@ -16,5 +16,20 @@ export default defineConfig({
   build: {
     outDir: 'dist',
     sourcemap: true,
+    chunkSizeWarningLimit: 1200,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          // Core framework
+          'vendor-react': ['react', 'react-dom'],
+          // Wails runtime + bindings
+          'vendor-wails': ['@wailsio/runtime'],
+          // Charting library (the largest dependency)
+          'vendor-charts': ['echarts', 'echarts-for-react'],
+          // Icons
+          'vendor-icons': ['lucide-react'],
+        },
+      },
+    },
   },
 })

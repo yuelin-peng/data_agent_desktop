@@ -118,8 +118,14 @@ func (s *SQLiteDB) runMigration(m Migration) error {
 	}
 	defer tx.Rollback()
 
-	if _, err := tx.Exec(m.SQL); err != nil {
-		return err
+	if m.Func != nil {
+		if err := m.Func(tx); err != nil {
+			return err
+		}
+	} else {
+		if _, err := tx.Exec(m.SQL); err != nil {
+			return err
+		}
 	}
 
 	if _, err := tx.Exec("INSERT INTO schema_migrations (version) VALUES (?)", m.Version); err != nil {
@@ -146,6 +152,7 @@ func (s *SQLiteDB) IntegrityCheck() error {
 type Migration struct {
 	Version string
 	SQL     string
+	Func    func(*sql.Tx) error // Optional: if set, runs instead of SQL
 }
 
 // handleCorruption detects and recovers from corrupted database files

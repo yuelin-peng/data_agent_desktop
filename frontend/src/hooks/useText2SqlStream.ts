@@ -8,11 +8,18 @@ interface StreamEvent {
   timestamp: string
 }
 
+/** Check if Wails runtime is ready (window exists and wails is injected) */
+function isWailsReady(): boolean {
+  return typeof window !== 'undefined' && 'wails' in window
+}
+
 export function useText2SqlStream(
   sessionId: string,
   onEvent: (event: StreamEvent) => void
 ) {
   useEffect(() => {
+    if (!isWailsReady()) return
+
     const handler = (data: any) => {
       const event = data as StreamEvent
       if (event.session_id === sessionId) {

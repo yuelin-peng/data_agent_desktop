@@ -1,7 +1,38 @@
-export default function LineChart() {
-  return (
-    <div className="flex items-center justify-center h-64 bg-gray-50 rounded border">
-      <span className="text-gray-400">Line/Area Chart Placeholder</span>
-    </div>
-  )
+import React from 'react'
+import ReactECharts from 'echarts-for-react'
+
+interface LineChartProps {
+  data: Array<{ [key: string]: any }>
+  xAxisKey: string
+  yAxisKey: string
+  title?: string
 }
+
+export const LineChart: React.FC<LineChartProps> = ({ data, xAxisKey, yAxisKey, title }) => {
+  const xData = data.map((item) => item[xAxisKey])
+  const yData = data.map((item) => item[yAxisKey])
+
+  const option = {
+    title: title ? { text: title, left: 'center', textStyle: { fontSize: 14 } } : undefined,
+    tooltip: { trigger: 'axis' },
+    xAxis: {
+      type: 'category',
+      data: xData,
+      axisLabel: { rotate: xData.length > 10 ? 45 : 0 },
+    },
+    yAxis: { type: 'value' },
+    series: [
+      {
+        data: yData,
+        type: 'line',
+        smooth: true,
+        symbolSize: 8,
+      },
+    ],
+    grid: { left: '10%', right: '10%', bottom: '15%', top: title ? '15%' : '10%' },
+  }
+
+  return <ReactECharts option={option} style={{ height: '100%', width: '100%' }} />
+}
+
+export default LineChart

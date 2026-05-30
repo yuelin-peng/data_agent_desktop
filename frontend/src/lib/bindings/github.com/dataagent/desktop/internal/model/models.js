@@ -215,6 +215,13 @@ export class ChatSession {
              */
             this["messageCount"] = 0;
         }
+        if (/** @type {any} */(false)) {
+            /**
+             * @member
+             * @type {string | undefined}
+             */
+            this["draftContent"] = undefined;
+        }
 
         Object.assign(this, $$source);
     }
@@ -357,6 +364,93 @@ export class ConnectionTestResult {
 }
 
 /**
+ * Dashboard represents a saved dashboard (global, not tied to a connection)
+ */
+export class Dashboard {
+    /**
+     * Creates a new Dashboard instance.
+     * @param {Partial<Dashboard>} [$$source = {}] - The source object to create the Dashboard.
+     */
+    constructor($$source = {}) {
+        if (!("ID" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["ID"] = "";
+        }
+        if (!("Name" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["Name"] = "";
+        }
+        if (!("Description" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["Description"] = "";
+        }
+        if (!("LayoutJSON" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["LayoutJSON"] = "";
+        }
+        if (!("AutoRefreshEnabled" in $$source)) {
+            /**
+             * @member
+             * @type {boolean}
+             */
+            this["AutoRefreshEnabled"] = false;
+        }
+        if (!("AutoRefreshIntervalSeconds" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["AutoRefreshIntervalSeconds"] = 0;
+        }
+        if (!("CreatedAt" in $$source)) {
+            /**
+             * @member
+             * @type {time$0.Time}
+             */
+            this["CreatedAt"] = null;
+        }
+        if (!("UpdatedAt" in $$source)) {
+            /**
+             * @member
+             * @type {time$0.Time}
+             */
+            this["UpdatedAt"] = null;
+        }
+        if (!("DeletedAt" in $$source)) {
+            /**
+             * @member
+             * @type {time$0.Time | null}
+             */
+            this["DeletedAt"] = null;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new Dashboard instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {Dashboard}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new Dashboard(/** @type {Partial<Dashboard>} */($$parsedSource));
+    }
+}
+
+/**
  * DashboardDTO represents a dashboard
  */
 export class DashboardDTO {
@@ -424,54 +518,141 @@ export class DashboardDTO {
 }
 
 /**
- * DashboardSummaryDTO represents a dashboard summary
+ * DashboardInput represents a global filter control on a dashboard
  */
-export class DashboardSummaryDTO {
+export class DashboardInput {
     /**
-     * Creates a new DashboardSummaryDTO instance.
-     * @param {Partial<DashboardSummaryDTO>} [$$source = {}] - The source object to create the DashboardSummaryDTO.
+     * Creates a new DashboardInput instance.
+     * @param {Partial<DashboardInput>} [$$source = {}] - The source object to create the DashboardInput.
      */
     constructor($$source = {}) {
-        if (!("id" in $$source)) {
+        if (!("ID" in $$source)) {
             /**
              * @member
              * @type {string}
              */
-            this["id"] = "";
+            this["ID"] = "";
         }
-        if (!("name" in $$source)) {
+        if (!("DashboardID" in $$source)) {
             /**
              * @member
              * @type {string}
              */
-            this["name"] = "";
+            this["DashboardID"] = "";
         }
-        if (/** @type {any} */(false)) {
+        if (!("FieldName" in $$source)) {
             /**
              * @member
-             * @type {string | undefined}
+             * @type {string}
              */
-            this["description"] = undefined;
+            this["FieldName"] = "";
         }
-        if (!("updatedAt" in $$source)) {
+        if (!("InputType" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["InputType"] = "";
+        }
+        if (!("Label" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["Label"] = "";
+        }
+        if (!("DefaultValue" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["DefaultValue"] = "";
+        }
+        if (!("ConfigJSON" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["ConfigJSON"] = "";
+        }
+        if (!("CreatedAt" in $$source)) {
             /**
              * @member
              * @type {time$0.Time}
              */
-            this["updatedAt"] = null;
+            this["CreatedAt"] = null;
+        }
+        if (!("UpdatedAt" in $$source)) {
+            /**
+             * @member
+             * @type {time$0.Time}
+             */
+            this["UpdatedAt"] = null;
         }
 
         Object.assign(this, $$source);
     }
 
     /**
-     * Creates a new DashboardSummaryDTO instance from a string or object.
+     * Creates a new DashboardInput instance from a string or object.
      * @param {any} [$$source = {}]
-     * @returns {DashboardSummaryDTO}
+     * @returns {DashboardInput}
      */
     static createFrom($$source = {}) {
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
-        return new DashboardSummaryDTO(/** @type {Partial<DashboardSummaryDTO>} */($$parsedSource));
+        return new DashboardInput(/** @type {Partial<DashboardInput>} */($$parsedSource));
+    }
+}
+
+/**
+ * ExtractedFieldDTO represents an LLM-extracted field for dashboard inputs
+ */
+export class ExtractedFieldDTO {
+    /**
+     * Creates a new ExtractedFieldDTO instance.
+     * @param {Partial<ExtractedFieldDTO>} [$$source = {}] - The source object to create the ExtractedFieldDTO.
+     */
+    constructor($$source = {}) {
+        if (!("field" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["field"] = "";
+        }
+        if (!("type" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["type"] = "";
+        }
+        if (!("reason" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["reason"] = "";
+        }
+        if (!("confidence" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["confidence"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new ExtractedFieldDTO instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {ExtractedFieldDTO}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new ExtractedFieldDTO(/** @type {Partial<ExtractedFieldDTO>} */($$parsedSource));
     }
 }
 
@@ -647,6 +828,107 @@ export class LocalModelInfo {
 }
 
 /**
+ * PinnedChart represents a SQL query pinned as a chart on a dashboard
+ */
+export class PinnedChart {
+    /**
+     * Creates a new PinnedChart instance.
+     * @param {Partial<PinnedChart>} [$$source = {}] - The source object to create the PinnedChart.
+     */
+    constructor($$source = {}) {
+        if (!("ID" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["ID"] = "";
+        }
+        if (!("DashboardID" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["DashboardID"] = "";
+        }
+        if (!("MessageID" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["MessageID"] = "";
+        }
+        if (!("ConnectionID" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["ConnectionID"] = "";
+        }
+        if (!("Title" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["Title"] = "";
+        }
+        if (!("ChartType" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["ChartType"] = "";
+        }
+        if (!("SQLQuery" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["SQLQuery"] = "";
+        }
+        if (!("ConfigJSON" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["ConfigJSON"] = "";
+        }
+        if (!("PositionJSON" in $$source)) {
+            /**
+             * @member
+             * @type {string}
+             */
+            this["PositionJSON"] = "";
+        }
+        if (!("CreatedAt" in $$source)) {
+            /**
+             * @member
+             * @type {time$0.Time}
+             */
+            this["CreatedAt"] = null;
+        }
+        if (!("UpdatedAt" in $$source)) {
+            /**
+             * @member
+             * @type {time$0.Time}
+             */
+            this["UpdatedAt"] = null;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new PinnedChart instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {PinnedChart}
+     */
+    static createFrom($$source = {}) {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new PinnedChart(/** @type {Partial<PinnedChart>} */($$parsedSource));
+    }
+}
+
+/**
  * Position represents widget position
  */
 export class Position {
@@ -699,6 +981,66 @@ export class Position {
 }
 
 /**
+ * QueryResult represents the result of a database query
+ */
+export class QueryResult {
+    /**
+     * Creates a new QueryResult instance.
+     * @param {Partial<QueryResult>} [$$source = {}] - The source object to create the QueryResult.
+     */
+    constructor($$source = {}) {
+        if (!("Columns" in $$source)) {
+            /**
+             * @member
+             * @type {string[]}
+             */
+            this["Columns"] = [];
+        }
+        if (!("Rows" in $$source)) {
+            /**
+             * @member
+             * @type {any[][]}
+             */
+            this["Rows"] = [];
+        }
+        if (!("RowCount" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["RowCount"] = 0;
+        }
+        if (!("DurationMs" in $$source)) {
+            /**
+             * @member
+             * @type {number}
+             */
+            this["DurationMs"] = 0;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new QueryResult instance from a string or object.
+     * @param {any} [$$source = {}]
+     * @returns {QueryResult}
+     */
+    static createFrom($$source = {}) {
+        const $$createField0_0 = $$createType7;
+        const $$createField1_0 = $$createType9;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("Columns" in $$parsedSource) {
+            $$parsedSource["Columns"] = $$createField0_0($$parsedSource["Columns"]);
+        }
+        if ("Rows" in $$parsedSource) {
+            $$parsedSource["Rows"] = $$createField1_0($$parsedSource["Rows"]);
+        }
+        return new QueryResult(/** @type {Partial<QueryResult>} */($$parsedSource));
+    }
+}
+
+/**
  * SessionGroup represents a Level 1 organizational unit
  */
 export class SessionGroup {
@@ -738,7 +1080,7 @@ export class SessionGroup {
      * @returns {SessionGroup}
      */
     static createFrom($$source = {}) {
-        const $$createField2_0 = $$createType8;
+        const $$createField2_0 = $$createType11;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("sessions" in $$parsedSource) {
             $$parsedSource["sessions"] = $$createField2_0($$parsedSource["sessions"]);
@@ -1029,8 +1371,8 @@ export class WidgetDTO {
      * @returns {WidgetDTO}
      */
     static createFrom($$source = {}) {
-        const $$createField3_0 = $$createType9;
-        const $$createField4_0 = $$createType10;
+        const $$createField3_0 = $$createType12;
+        const $$createField4_0 = $$createType13;
         let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
         if ("config" in $$parsedSource) {
             $$parsedSource["config"] = $$createField3_0($$parsedSource["config"]);
@@ -1050,7 +1392,10 @@ const $$createType3 = LayoutItem.createFrom;
 const $$createType4 = $Create.Array($$createType3);
 const $$createType5 = WidgetDTO.createFrom;
 const $$createType6 = $Create.Array($$createType5);
-const $$createType7 = ChatSession.createFrom;
-const $$createType8 = $Create.Array($$createType7);
-const $$createType9 = $Create.Map($Create.Any, $Create.Any);
-const $$createType10 = Position.createFrom;
+const $$createType7 = $Create.Array($Create.Any);
+const $$createType8 = $Create.Array($Create.Any);
+const $$createType9 = $Create.Array($$createType8);
+const $$createType10 = ChatSession.createFrom;
+const $$createType11 = $Create.Array($$createType10);
+const $$createType12 = $Create.Map($Create.Any, $Create.Any);
+const $$createType13 = Position.createFrom;

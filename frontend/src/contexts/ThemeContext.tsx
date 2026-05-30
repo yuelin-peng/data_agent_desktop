@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from 'react'
+import React, { createContext, useContext, useEffect } from 'react'
 import { useSettingsStore } from '../stores/settingsStore'
 
 type Theme = 'light' | 'dark' | 'system'
@@ -6,14 +6,14 @@ type Theme = 'light' | 'dark' | 'system'
 interface ThemeContextType {
   theme: Theme
   resolvedTheme: 'light' | 'dark'
-  setTheme: (theme: Theme) => void
+  setTheme: (theme: Theme) => Promise<void>
   toggleTheme: () => void
 }
 
 const ThemeContext = createContext<ThemeContextType>({
   theme: 'system',
   resolvedTheme: 'light',
-  setTheme: () => {},
+  setTheme: async () => {},
   toggleTheme: () => {},
 })
 
@@ -23,20 +23,12 @@ function getSystemTheme(): 'light' | 'dark' {
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const storeColorScheme = useSettingsStore((state) => state.config?.theme?.colorScheme)
+  const updateTheme = useSettingsStore((state) => state.updateTheme)
 
-  const [theme, setThemeState] = useState<Theme>(() => {
-    return (localStorage.getItem('theme') as Theme) || 'system'
-  })
-
+  const theme = (storeColorScheme as Theme) || 'system'
   const resolvedTheme = theme === 'system' ? getSystemTheme() : theme
 
-  // Sync theme with settings store when it loads or updates
-  useEffect(() => {
-    if (storeColorScheme) {
-      setThemeState(storeColorScheme)
-    }
-  }, [storeColorScheme])
-
+  // Apply or remove the dark class on <html>
   useEffect(() => {
     const root = document.documentElement
     if (resolvedTheme === 'dark') {
@@ -44,29 +36,34 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     } else {
       root.classList.remove('dark')
     }
-    localStorage.setItem('theme', theme)
-  }, [theme, resolvedTheme])
+  }, [resolvedTheme])
 
+  // Listen for OS color scheme changes when in system mode
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)')
     const handler = () => {
       if (theme === 'system') {
-        // Force re-render by toggling state
-        setThemeState('system')
+        // Trigger re-render by touching the store
+        updateTheme({ colorScheme: 'system' })
       }
     }
     media.addEventListener('change', handler)
     return () => media.removeEventListener('change', handler)
-  }, [theme])
+  }, [theme, updateTheme])
 
-  const setTheme = (t: Theme) => {
-    setThemeState(t)
-    // Also save to config if possible
+  const setTheme = async (t: Theme) => {
+    updateTheme({ colorScheme: t })
     try {
       // @ts-ignore
       if (window.go?.app?.App?.UpdateTheme) {
+        const currentTheme = useSettingsStore.getState().config?.theme
         // @ts-ignore
-        window.go.app.App.UpdateTheme({ colorScheme: t })
+        await window.go.app.App.UpdateTheme({
+          color_scheme: t,
+          font_size: currentTheme?.fontSize || 'medium',
+          density: currentTheme?.density || 'comfortable',
+          accent_color: currentTheme?.accentColor || '#3b82f6',
+        })
       }
     } catch (err) {
       console.error('Failed to save theme to config:', err)
@@ -74,11 +71,8 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }
 
   const toggleTheme = () => {
-    setThemeState(prev => {
-      if (prev === 'light') return 'dark'
-      if (prev === 'dark') return 'system'
-      return 'light'
-    })
+    const next = theme === 'light' ? 'dark' : theme === 'dark' ? 'system' : 'light'
+    setTheme(next)
   }
 
   return (

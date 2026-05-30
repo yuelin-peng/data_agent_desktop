@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react'
+import { useSettingsStore } from '../stores/settingsStore'
 
 type Theme = 'light' | 'dark' | 'system'
 
@@ -21,31 +22,20 @@ function getSystemTheme(): 'light' | 'dark' {
 }
 
 export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const storeColorScheme = useSettingsStore((state) => state.config?.theme?.colorScheme)
+
   const [theme, setThemeState] = useState<Theme>(() => {
     return (localStorage.getItem('theme') as Theme) || 'system'
   })
 
   const resolvedTheme = theme === 'system' ? getSystemTheme() : theme
 
-  // Load theme from config on mount
+  // Sync theme with settings store when it loads or updates
   useEffect(() => {
-    const loadThemeFromConfig = async () => {
-      try {
-        // @ts-ignore - Wails runtime will be available
-        if (window.go?.app?.App?.GetConfig) {
-          // @ts-ignore
-          const config = await window.go.app.App.GetConfig()
-          if (config?.theme?.colorScheme) {
-            const configTheme = config.theme.colorScheme as Theme
-            setThemeState(configTheme)
-          }
-        }
-      } catch (err) {
-        console.error('Failed to load theme from config:', err)
-      }
+    if (storeColorScheme) {
+      setThemeState(storeColorScheme)
     }
-    loadThemeFromConfig()
-  }, [])
+  }, [storeColorScheme])
 
   useEffect(() => {
     const root = document.documentElement

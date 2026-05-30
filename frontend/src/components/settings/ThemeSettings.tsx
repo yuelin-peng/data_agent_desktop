@@ -1,10 +1,11 @@
-import React from 'react'
+import React, { useRef } from 'react'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useSettingsBindings } from '../../hooks/useSettingsBindings'
 
 export const ThemeSettings: React.FC = () => {
   const { config, updateTheme } = useSettingsStore()
   const { saveTheme } = useSettingsBindings()
+  const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const theme = config?.theme || {
     colorScheme: 'system',
@@ -15,10 +16,14 @@ export const ThemeSettings: React.FC = () => {
 
   const handleChange = (updates: Partial<typeof theme>) => {
     updateTheme(updates)
-    const timeout = setTimeout(() => {
-      saveTheme({ ...theme, ...updates })
+    if (saveTimeoutRef.current) {
+      clearTimeout(saveTimeoutRef.current)
+    }
+    saveTimeoutRef.current = setTimeout(() => {
+      const currentTheme = useSettingsStore.getState().config?.theme
+      saveTheme({ ...currentTheme, ...updates })
+      saveTimeoutRef.current = null
     }, 500)
-    return () => clearTimeout(timeout)
   }
 
   return (

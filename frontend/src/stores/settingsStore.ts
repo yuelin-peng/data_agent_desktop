@@ -68,20 +68,29 @@ export const useSettingsStore = create<SettingsStore>((set) => ({
   hasUnsavedChanges: false,
   setConfig: (config) => set({ config: config ?? defaultConfig, hasUnsavedChanges: false }),
   updateTheme: (theme) =>
-    set((state) => ({
-      config: state.config ? { ...state.config, theme: { ...state.config.theme, ...theme } } : null,
-      hasUnsavedChanges: true,
-    })),
+    set((state) => {
+      const base = state.config ?? defaultConfig
+      return {
+        config: { ...base, theme: { ...base.theme, ...theme } },
+        hasUnsavedChanges: true,
+      }
+    }),
   updateLLM: (llm) =>
-    set((state) => ({
-      config: state.config ? { ...state.config, llm: { ...state.config.llm, ...llm } } : null,
-      hasUnsavedChanges: true,
-    })),
+    set((state) => {
+      const base = state.config ?? defaultConfig
+      return {
+        config: { ...base, llm: { ...base.llm, ...llm } },
+        hasUnsavedChanges: true,
+      }
+    }),
   updateSystem: (system) =>
-    set((state) => ({
-      config: state.config ? { ...state.config, system: { ...state.config.system, ...system } } : null,
-      hasUnsavedChanges: true,
-    })),
+    set((state) => {
+      const base = state.config ?? defaultConfig
+      return {
+        config: { ...base, system: { ...base.system, ...system } },
+        hasUnsavedChanges: true,
+      }
+    }),
   setIsLoading: (loading) => set({ isLoading: loading }),
   setHasUnsavedChanges: (unsaved) => set({ hasUnsavedChanges: unsaved }),
 }))

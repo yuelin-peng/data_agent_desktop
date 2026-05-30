@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useDashboardStore } from '../stores/dashboardStore'
-import { Trash2, Pin, Loader2 } from 'lucide-react'
+import { Trash2, Pin, Loader2, AlertCircle } from 'lucide-react'
 import * as App from '../lib/bindings'
 import { BarChart } from '../components/charts/BarChart'
 import { LineChart } from '../components/charts/LineChart'
@@ -24,7 +24,6 @@ function mapChart(c: any) {
 function rowsToObjects(rows: any[], columns: string[]): Array<Record<string, any>> {
   return rows.map((row) => {
     const obj: Record<string, any> = {}
-    // Go returns rows as either arrays or objects depending on serialization path
     if (Array.isArray(row)) {
       columns.forEach((col, i) => {
         obj[col] = row[i]
@@ -36,6 +35,12 @@ function rowsToObjects(rows: any[], columns: string[]): Array<Record<string, any
   })
 }
 
+/** Per-chart state discriminated union */
+type ChartState =
+  | { status: 'loading' }
+  | { status: 'error'; message: string }
+  | { status: 'success'; columns: string[]; rows: any[] }
+
 /** Render the appropriate chart component */
 function ChartRenderer({ chartType, data, columns }: { chartType: string; data: any[]; columns: string[] }) {
   if (!data || data.length === 0) {
@@ -44,8 +49,6 @@ function ChartRenderer({ chartType, data, columns }: { chartType: string; data: 
 
   const xKey = columns[0] || 'x'
   const yKey = columns[1] || 'y'
-
-  // Go QueryResult.Rows is [][]interface{} (array of arrays), not objects
   const objectData = rowsToObjects(data, columns)
 
   switch (chartType) {
@@ -70,8 +73,7 @@ function ChartRenderer({ chartType, data, columns }: { chartType: string; data: 
 
 export default function DashboardCanvas() {
   const { activeDashboard, charts, setCharts } = useDashboardStore()
-  const [chartData, setChartData] = useState<Record<string, { columns: string[]; rows: any[] }>>({})
-  const [loadingCharts, setLoadingCharts] = useState<Set<string>>(new Set())
+  const [chartStates, setChartStates] = useState<Record<string, ChartState>>({})
   const mountedRef = useRef(true)
 
   useEffect(() => {
@@ -83,24 +85,26 @@ export default function DashboardCanvas() {
   const loadCharts = useCallback(async () => {
     if (!activeDashboard?.id) return
 
-    // Reset loading state for all current charts
-    const currentChartIds = new Set(charts.map((c: any) => c.id))
-    setLoadingCharts(currentChartIds)
-
     try {
-      // 1. Load chart metadata (refresh from backend)
+      // 1. Load chart metadata
       const list = await App.GetDashboardCharts(activeDashboard.id)
       const mappedCharts = (list || []).map(mapChart)
       if (!mountedRef.current) return
       setCharts(mappedCharts)
 
       if (mappedCharts.length === 0) {
-        setChartData({})
-        setLoadingCharts(new Set())
+        setChartStates({})
         return
       }
 
-      // 2. Execute all SQL queries in a single batch backend call
+      // 2. Mark all charts as loading
+      const loadingStates: Record<string, ChartState> = {}
+      for (const chart of mappedCharts) {
+        loadingStates[chart.id] = { status: 'loading' }
+      }
+      setChartStates(loadingStates)
+
+      // 3. Execute all SQL queries in a single batch backend call
       let batchResults: any[] = []
       try {
         batchResults = await App.ExecuteDashboardCharts(activeDashboard.id)
@@ -110,74 +114,65 @@ export default function DashboardCanvas() {
 
       if (!mountedRef.current) return
 
-      console.log('[DashboardCanvas] batchResults:', batchResults)
-      console.log('[DashboardCanvas] mappedCharts:', mappedCharts)
-
-      // 3. Merge batch results into chartData
-      const newData: Record<string, { columns: string[]; rows: any[] }> = {}
-      const stillLoading = new Set<string>()
+      // 4. Merge batch results into chart states
+      const nextStates: Record<string, ChartState> = {}
+      const retryIds: string[] = []
 
       for (const chart of mappedCharts) {
-        // Look for matching result by chart ID (handle both camelCase and PascalCase keys)
         const result = (batchResults || []).find((r: any) => {
           const resultId = r.chartId ?? r.ChartID ?? r.chartID ?? ''
           return resultId === chart.id
         })
 
         if (result) {
-          console.log(`[DashboardCanvas] Chart ${chart.id} (${chart.title}) result:`, result)
           if (result.error) {
-            console.warn(`Chart ${chart.id} query error:`, result.error)
-          }
-          newData[chart.id] = {
-            columns: result.columns || result.Columns || [],
-            rows: result.rows || result.Rows || [],
+            nextStates[chart.id] = { status: 'error', message: result.error }
+          } else {
+            nextStates[chart.id] = {
+              status: 'success',
+              columns: result.columns || result.Columns || [],
+              rows: result.rows || result.Rows || [],
+            }
           }
         } else {
-          console.warn(`[DashboardCanvas] No batch result found for chart ${chart.id} (${chart.title})`)
-          newData[chart.id] = { columns: [], rows: [] }
-          stillLoading.add(chart.id)
+          // No result yet — keep loading and retry individually
+          nextStates[chart.id] = { status: 'loading' }
+          retryIds.push(chart.id)
         }
       }
 
-      setChartData(newData)
-      setLoadingCharts(stillLoading)
+      setChartStates(nextStates)
 
-      // 4. Retry individual charts that didn't get data (one-off fallback)
-      if (stillLoading.size > 0) {
-        console.log('[DashboardCanvas] Retrying charts without data:', Array.from(stillLoading))
-        for (const chartId of stillLoading) {
-          try {
-            const singleResult = await App.ExecuteChartQuery(chartId)
-            if (singleResult && mountedRef.current) {
-              setChartData((prev) => ({
-                ...prev,
-                [chartId]: {
-                  columns: singleResult.Columns || singleResult.columns || [],
-                  rows: singleResult.Rows || singleResult.rows || [],
-                },
-              }))
-              setLoadingCharts((prev) => {
-                const next = new Set(prev)
-                next.delete(chartId)
-                return next
-              })
-            }
-          } catch (err) {
-            console.warn(`Retry failed for chart ${chartId}:`, err)
-            setLoadingCharts((prev) => {
-              const next = new Set(prev)
-              next.delete(chartId)
-              return next
-            })
+      // 5. Retry individual charts that didn't get a result
+      for (const chartId of retryIds) {
+        try {
+          const singleResult = await App.ExecuteChartQuery(chartId)
+          if (!mountedRef.current) return
+          if (singleResult) {
+            setChartStates((prev) => ({
+              ...prev,
+              [chartId]: {
+                status: 'success',
+                columns: singleResult.Columns || singleResult.columns || [],
+                rows: singleResult.Rows || singleResult.rows || [],
+              },
+            }))
           }
+        } catch (err: any) {
+          if (!mountedRef.current) return
+          setChartStates((prev) => ({
+            ...prev,
+            [chartId]: {
+              status: 'error',
+              message: err?.message || 'Query execution failed',
+            },
+          }))
         }
       }
     } catch (err) {
       console.error('Failed to load dashboard:', err)
-      setLoadingCharts(new Set())
     }
-  }, [activeDashboard?.id, charts.map((c: any) => c.id).join(','), setCharts])
+  }, [activeDashboard?.id, setCharts])
 
   // Load chart list + data when dashboard changes
   useEffect(() => {
@@ -189,14 +184,9 @@ export default function DashboardCanvas() {
     try {
       await App.UnpinChart(chartId)
       setCharts(charts.filter((c: any) => c.id !== chartId))
-      setChartData((prev) => {
+      setChartStates((prev) => {
         const next = { ...prev }
         delete next[chartId]
-        return next
-      })
-      setLoadingCharts((prev) => {
-        const next = new Set(prev)
-        next.delete(chartId)
         return next
       })
     } catch (err) {
@@ -205,8 +195,7 @@ export default function DashboardCanvas() {
   }
 
   const handleRefresh = () => {
-    setChartData({})
-    setLoadingCharts(new Set(charts.map((c: any) => c.id)))
+    setChartStates({})
     loadCharts()
   }
 
@@ -218,15 +207,17 @@ export default function DashboardCanvas() {
     )
   }
 
+  const loadingCount = Object.values(chartStates).filter((s) => s.status === 'loading').length
+
   return (
     <div className="p-4 h-full flex flex-col">
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-xl font-bold text-gray-900 dark:text-gray-100">{activeDashboard.name}</h2>
         <div className="flex items-center gap-2">
-          {loadingCharts.size > 0 && (
+          {loadingCount > 0 && (
             <div className="flex items-center gap-2 text-sm text-gray-500">
               <Loader2 size={16} className="animate-spin" />
-              Loading {loadingCharts.size} chart{loadingCharts.size > 1 ? 's' : ''}...
+              Loading {loadingCount} chart{loadingCount > 1 ? 's' : ''}...
             </div>
           )}
           <button
@@ -234,7 +225,7 @@ export default function DashboardCanvas() {
             className="p-2 text-gray-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg transition"
             title="Refresh all charts"
           >
-            <Loader2 size={16} className={loadingCharts.size > 0 ? 'animate-spin' : ''} />
+            <Loader2 size={16} className={loadingCount > 0 ? 'animate-spin' : ''} />
           </button>
         </div>
       </div>
@@ -252,8 +243,7 @@ export default function DashboardCanvas() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 overflow-y-auto">
           {charts.map((chart: any) => {
-            const data = chartData[chart.id]
-            const isLoading = loadingCharts.has(chart.id)
+            const state = chartStates[chart.id]
 
             return (
               <div
@@ -263,8 +253,11 @@ export default function DashboardCanvas() {
                 <div className="flex items-center justify-between px-4 py-2 border-b border-gray-100 dark:border-gray-800">
                   <span className="text-sm font-medium text-gray-700 dark:text-gray-300">{chart.title}</span>
                   <div className="flex items-center gap-1">
-                    {isLoading && (
+                    {state?.status === 'loading' && (
                       <Loader2 size={14} className="animate-spin text-gray-400" />
+                    )}
+                    {state?.status === 'error' && (
+                      <AlertCircle size={14} className="text-red-500" />
                     )}
                     <button
                       onClick={() => handleDeleteChart(chart.id)}
@@ -276,15 +269,23 @@ export default function DashboardCanvas() {
                   </div>
                 </div>
                 <div className="p-4" style={{ height: '300px' }}>
-                  {isLoading && !data ? (
-                    <div className="flex items-center justify-center h-full">
+                  {!state || state.status === 'loading' ? (
+                    <div className="flex flex-col items-center justify-center h-full gap-2">
                       <Loader2 size={24} className="animate-spin text-gray-400" />
+                      <span className="text-sm text-gray-400">Loading chart data...</span>
+                    </div>
+                  ) : state.status === 'error' ? (
+                    <div className="flex flex-col items-center justify-center h-full gap-2 px-4">
+                      <AlertCircle size={24} className="text-red-500" />
+                      <span className="text-sm text-red-600 dark:text-red-400 text-center">
+                        {state.message}
+                      </span>
                     </div>
                   ) : (
                     <ChartRenderer
                       chartType={chart.chartType}
-                      data={data?.rows || []}
-                      columns={data?.columns || []}
+                      data={state.rows}
+                      columns={state.columns}
                     />
                   )}
                 </div>

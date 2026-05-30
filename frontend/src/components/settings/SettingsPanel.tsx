@@ -2,21 +2,11 @@ import React, { useState } from 'react'
 import { ThemeSettings } from './ThemeSettings'
 import { LLMSettings } from './LLMSettings'
 import { SystemSettings } from './SystemSettings'
-import { DBProviderSelector } from './DBProviderSelector'
 import ConnectionSettings from '../../pages/ConnectionSettings'
 import { useSettingsBindings } from '../../hooks/useSettingsBindings'
 
-const ProviderSettings: React.FC = () => (
-  <div className="space-y-8">
-    <DBProviderSelector />
-    <div className="border-t border-gray-200 pt-6">
-      <LLMSettings />
-    </div>
-  </div>
-)
-
 export const SettingsPanel: React.FC = () => {
-  const [activeTab, setActiveTab] = useState<'theme' | 'providers' | 'llm' | 'system' | 'connections'>('theme')
+  const [activeTab, setActiveTab] = useState<'theme' | 'llm' | 'system' | 'connections'>('theme')
   const [showExportWarning, setShowExportWarning] = useState(false)
   const [isExporting, setIsExporting] = useState(false)
   const [exportResult, setExportResult] = useState<{ success: boolean; message: string } | null>(null)
@@ -26,7 +16,6 @@ export const SettingsPanel: React.FC = () => {
 
   const tabs = [
     { id: 'theme' as const, label: 'Theme', component: ThemeSettings },
-    { id: 'providers' as const, label: 'Providers', component: ProviderSettings },
     { id: 'llm' as const, label: 'LLM', component: LLMSettings },
     { id: 'system' as const, label: 'System', component: SystemSettings },
     { id: 'connections' as const, label: 'Connections', component: ConnectionSettings },

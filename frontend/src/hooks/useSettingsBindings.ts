@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useSettingsStore, type AppConfig, type ThemeConfig, type LLMConfig, type SystemConfig } from '../stores/settingsStore'
+import { GetConfig, UpdateTheme, UpdateLLM, UpdateSystem } from '../lib/bindings'
 
 // Convert backend snake_case config to frontend camelCase
 function normalizeConfig(backend: any): AppConfig {
@@ -73,12 +74,8 @@ export function useSettingsBindings() {
         return
       }
       try {
-        // @ts-ignore - Wails bindings
-        if (window.go?.app?.App?.GetConfig) {
-          // @ts-ignore
-          const rawConfig = await window.go.app.App.GetConfig()
-          setConfig(normalizeConfig(rawConfig))
-        }
+        const rawConfig = await GetConfig()
+        setConfig(normalizeConfig(rawConfig))
       } catch (err) {
         console.error('Failed to load settings:', err)
       }
@@ -89,12 +86,8 @@ export function useSettingsBindings() {
 
   const saveTheme = async (theme: ThemeConfig) => {
     try {
-      // @ts-ignore
-      if (window.go?.app?.App?.UpdateTheme) {
-        // @ts-ignore
-        await window.go.app.App.UpdateTheme(toBackendTheme(theme))
-        updateTheme(theme)
-      }
+      await UpdateTheme(toBackendTheme(theme))
+      updateTheme(theme)
     } catch (err) {
       console.error('Failed to save theme:', err)
     }
@@ -102,12 +95,8 @@ export function useSettingsBindings() {
 
   const saveLLM = async (llm: LLMConfig) => {
     try {
-      // @ts-ignore
-      if (window.go?.app?.App?.UpdateLLM) {
-        // @ts-ignore
-        await window.go.app.App.UpdateLLM(toBackendLLM(llm))
-        updateLLM(llm)
-      }
+      await UpdateLLM(toBackendLLM(llm))
+      updateLLM(llm)
     } catch (err) {
       console.error('Failed to save LLM settings:', err)
     }
@@ -115,12 +104,8 @@ export function useSettingsBindings() {
 
   const saveSystem = async (system: SystemConfig) => {
     try {
-      // @ts-ignore
-      if (window.go?.app?.App?.UpdateSystem) {
-        // @ts-ignore
-        await window.go.app.App.UpdateSystem(toBackendSystem(system))
-        updateSystem(system)
-      }
+      await UpdateSystem(toBackendSystem(system))
+      updateSystem(system)
     } catch (err) {
       console.error('Failed to save system settings:', err)
     }

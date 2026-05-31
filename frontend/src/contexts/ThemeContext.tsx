@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect } from 'react'
 import { useSettingsStore } from '../stores/settingsStore'
+import { UpdateTheme } from '../lib/bindings'
 
 type Theme = 'light' | 'dark' | 'system'
 
@@ -54,17 +55,13 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const setTheme = async (t: Theme) => {
     updateTheme({ colorScheme: t })
     try {
-      // @ts-ignore
-      if (window.go?.app?.App?.UpdateTheme) {
-        const currentTheme = useSettingsStore.getState().config?.theme
-        // @ts-ignore
-        await window.go.app.App.UpdateTheme({
-          color_scheme: t,
-          font_size: currentTheme?.fontSize || 'medium',
-          density: currentTheme?.density || 'comfortable',
-          accent_color: currentTheme?.accentColor || '#3b82f6',
-        })
-      }
+      const currentTheme = useSettingsStore.getState().config?.theme
+      await UpdateTheme({
+        color_scheme: t,
+        font_size: currentTheme?.fontSize || 'medium',
+        density: currentTheme?.density || 'comfortable',
+        accent_color: currentTheme?.accentColor || '#3b82f6',
+      })
     } catch (err) {
       console.error('Failed to save theme to config:', err)
     }

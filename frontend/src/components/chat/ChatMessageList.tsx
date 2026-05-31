@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { useSessionStore } from '../../stores/sessionStore'
+import { GetSessionMessages } from '../../lib/bindings'
 
 interface ChatMessageListProps {
   sessionId: string
@@ -13,13 +14,8 @@ export const ChatMessageList: React.FC<ChatMessageListProps> = ({ sessionId }) =
 
   const loadMessages = async (offset: number, limit: number) => {
     try {
-      // @ts-ignore - Wails runtime binding
-      if (window.go?.app?.App?.GetSessionMessages) {
-        // @ts-ignore
-        const msgs = await window.go.app.App.GetSessionMessages(sessionId, offset, limit)
-        return msgs || []
-      }
-      return []
+      const msgs = await GetSessionMessages(sessionId, offset, limit)
+      return msgs || []
     } catch (err) {
       console.error('Failed to load messages:', err)
       return []

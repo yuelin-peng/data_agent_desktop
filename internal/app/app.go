@@ -17,6 +17,7 @@ import (
 	"github.com/dataagent/desktop/internal/service/chat"
 	"github.com/dataagent/desktop/internal/service/db"
 	"github.com/dataagent/desktop/internal/service/llm"
+	"github.com/dataagent/desktop/internal/service/provider"
 )
 
 // App represents the DataAgent Desktop application service.
@@ -50,6 +51,9 @@ type App struct {
 	harvester *db.Harvester
 	auditor   *auditor.Auditor
 	generator *ai.Generator
+
+	// Provider Registry
+	providerRegistry *provider.Registry
 
 	// LLM Support
 	modelBindings *AppModelBindings
@@ -117,6 +121,17 @@ func NewApp() *App {
 	}
 
 	llmClient := llm.NewClient()
+	strategyRegistry := llm.DefaultStrategyRegistry()
+
+	// Initialize provider registry
+	providerRegistry := provider.NewRegistry()
+	providerRegistry.RegisterBuiltinProviders()
+	providersDir := filepath.Join(dataDir, "providers")
+	if err := os.MkdirAll(providersDir, 0755); err == nil {
+		if err := providerRegistry.LoadFromDirectory(providersDir); err != nil {
+			log.Printf("Warning: failed to load provider configs from %s: %v", providersDir, err)
+		}
+	}
 
 	app := &App{
 		connectionRepo:    repository.NewConnectionRepository(fileDB),
@@ -133,11 +148,13 @@ func NewApp() *App {
 		harvester:         db.NewHarvester(),
 		auditor:           auditor.NewAuditor(),
 		generator:         generator,
+		providerRegistry:  providerRegistry,
 		modelBindings: NewAppModelBindings(
 			context.Background(),
 			modelRepo,
 			keyring,
 			registryLoader,
+			strategyRegistry,
 			llmClient,
 		),
 	}

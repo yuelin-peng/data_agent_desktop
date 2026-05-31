@@ -26,10 +26,11 @@ type SystemConfig struct {
 
 // AppConfigFile represents the JSON configuration file structure
 type AppConfigFile struct {
-	Version string       `json:"version"`
-	Theme   ThemeConfig  `json:"theme"`
-	LLM     LLMConfig    `json:"llm"`
-	System  SystemConfig `json:"system"`
+	Version         string          `json:"version"`
+	Theme           ThemeConfig     `json:"theme"`
+	LLM             LLMConfig       `json:"llm"`
+	System          SystemConfig    `json:"system"`
+	ActiveProviders ActiveProviders `json:"active_providers"`
 }
 
 // DefaultConfig returns a new config with default values
@@ -53,6 +54,10 @@ func DefaultConfig() *AppConfigFile {
 			StartupBehavior:      "welcome",
 			DefaultDataDirectory: "",
 			TelemetryEnabled:     false,
+		},
+		ActiveProviders: ActiveProviders{
+			DB:  "postgres",
+			LLM: "openai-compatible",
 		},
 	}
 }

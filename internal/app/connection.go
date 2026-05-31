@@ -30,7 +30,7 @@ func (a *App) ConnectionList() ([]model.ConnectionProfileDTO, error) {
 
 // ConnectionCreate creates a new connection profile
 func (a *App) ConnectionCreate(profile model.ConnectionProfileDTO) (model.ConnectionProfileDTO, error) {
-	if err := validateConnectionProfile(profile); err != nil {
+	if err := a.validateConnectionProfile(profile); err != nil {
 		return model.ConnectionProfileDTO{}, err
 	}
 
@@ -75,11 +75,12 @@ func (a *App) ConnectionCreate(profile model.ConnectionProfileDTO) (model.Connec
 
 // ConnectionTest tests a database connection
 func (a *App) ConnectionTest(profile model.ConnectionProfileDTO) (model.ConnectionTestResult, error) {
-	if err := validateConnectionProfile(profile); err != nil {
+	if err := a.validateConnectionProfile(profile); err != nil {
 		return model.ConnectionTestResult{Success: false, Message: err.Error()}, nil
 	}
 
-	connector, err := db.ConnectorFactory(profile.DbType)
+	registry := db.NewProviderRegistry(a.providerRegistry)
+	connector, err := db.ConnectorFactoryFromRegistry(profile.DbType, registry)
 	if err != nil {
 		return model.ConnectionTestResult{Success: false, Message: err.Error()}, nil
 	}
@@ -188,7 +189,8 @@ func (a *App) ConnectionGetSchema(id string) (map[string]interface{}, error) {
 	// Connect and harvest schema
 	password, _ := a.keyring.Get(profile.KeyringKey)
 
-	connector, err := db.ConnectorFactory(profile.DbType)
+	registry := db.NewProviderRegistry(a.providerRegistry)
+	connector, err := db.ConnectorFactoryFromRegistry(profile.DbType, registry)
 	if err != nil {
 		return nil, model.NewError(model.ErrCodeBadRequest,
 			"Unsupported database type", err.Error())
@@ -235,16 +237,24 @@ func profileToDTO(p model.ConnectionProfile) model.ConnectionProfileDTO {
 	}
 }
 
-func validateConnectionProfile(p model.ConnectionProfileDTO) error {
+func (a *App) validateConnectionProfile(p model.ConnectionProfileDTO) error {
 	if p.Name == "" {
 		return model.NewError(model.ErrCodeBadRequest, "Connection name is required", "")
 	}
 	if p.DbType == "" {
 		return model.NewError(model.ErrCodeBadRequest, "Database type is required", "")
 	}
-	validTypes := map[string]bool{"mysql": true, "postgres": true, "sqlserver": true, "sqlite": true}
-	if !validTypes[p.DbType] {
-		return model.NewError(model.ErrCodeBadRequest, "Invalid database type", p.DbType)
+	if a.providerRegistry != nil {
+		dbRegistry := db.NewProviderRegistry(a.providerRegistry)
+		if !dbRegistry.IsValidDBType(p.DbType) {
+			return model.NewError(model.ErrCodeBadRequest, "Invalid database type", p.DbType)
+		}
+	} else {
+		// Fallback to hardcoded validation if registry not initialized
+		validTypes := map[string]bool{"mysql": true, "postgres": true, "sqlserver": true, "sqlite": true}
+		if !validTypes[p.DbType] {
+			return model.NewError(model.ErrCodeBadRequest, "Invalid database type", p.DbType)
+		}
 	}
 	if p.DatabaseName == "" {
 		return model.NewError(model.ErrCodeBadRequest, "Database name is required", "")

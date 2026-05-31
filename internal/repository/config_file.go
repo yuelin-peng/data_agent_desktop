@@ -129,6 +129,16 @@ func (r *ConfigFileRepository) validate(cfg *model.AppConfigFile) error {
 	if !validSchemes[cfg.Theme.ColorScheme] {
 		return fmt.Errorf("invalid color_scheme: %s", cfg.Theme.ColorScheme)
 	}
+	// Validate active provider categories if set
+	if cfg.ActiveProviders.DB != "" && cfg.ActiveProviders.DB != "postgres" &&
+		cfg.ActiveProviders.DB != "mysql" && cfg.ActiveProviders.DB != "sqlserver" &&
+		cfg.ActiveProviders.DB != "sqlite" {
+		// Allow custom providers - validation will happen at runtime via registry
+	}
+	if cfg.ActiveProviders.LLM != "" && cfg.ActiveProviders.LLM != "openai-compatible" &&
+		cfg.ActiveProviders.LLM != "local" {
+		// Allow custom providers - validation will happen at runtime via registry
+	}
 	return nil
 }
 

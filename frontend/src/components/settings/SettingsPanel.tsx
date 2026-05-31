@@ -4,6 +4,7 @@ import { LLMSettings } from './LLMSettings'
 import { SystemSettings } from './SystemSettings'
 import ConnectionSettings from '../../pages/ConnectionSettings'
 import { useSettingsBindings } from '../../hooks/useSettingsBindings'
+import { ExportData } from '../../lib/bindings'
 
 export const SettingsPanel: React.FC = () => {
   const [activeTab, setActiveTab] = useState<'theme' | 'llm' | 'system' | 'connections'>('theme')
@@ -33,10 +34,8 @@ export const SettingsPanel: React.FC = () => {
     setExportResult(null)
 
     try {
-      // @ts-ignore - Wails runtime binding
-      if (window.go?.app?.App?.ExportData) {
-        // @ts-ignore
-        const result = await window.go.app.App.ExportData('')
+      const result = await ExportData('')
+      if (result) {
         setExportResult({
           success: true,
           message: `Export successful! ${result.session_count} sessions, ${result.message_count} messages exported to ${result.file_path}`
@@ -44,7 +43,7 @@ export const SettingsPanel: React.FC = () => {
       } else {
         setExportResult({
           success: false,
-          message: 'Export function not available in this build'
+          message: 'Export returned no result'
         })
       }
     } catch (err: any) {

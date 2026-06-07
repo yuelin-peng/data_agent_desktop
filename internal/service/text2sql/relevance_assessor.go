@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dataagent/desktop/internal/service/llm"
 	"github.com/dataagent/desktop/internal/service/text2sql/internal/topology"
 )
 
@@ -341,6 +342,11 @@ func (ra *RelevanceAssessor) callLLMWithRetry(ctx context.Context, promptText st
 		cancel()
 
 		if err != nil {
+			// Pass through structured auth errors without wrapping or retrying
+			var authErr *llm.LLMAuthError
+			if errors.As(err, &authErr) {
+				return "", err
+			}
 			if !isRetryableError(err) {
 				return "", fmt.Errorf("non-retryable LLM error: %w", err)
 			}

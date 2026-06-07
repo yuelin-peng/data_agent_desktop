@@ -30,7 +30,7 @@ type App struct {
 	connectionRepo *repository.ConnectionRepository
 	schemaRepo     *repository.SchemaRepository
 	modelRepo      *repository.ModelConfigRepository
-	keyring        *repository.KeyringService
+	keyring        repository.Keyring
 
 	// New SQLite Repositories
 	sqliteDB          *repository.SQLiteDB
@@ -74,7 +74,7 @@ func NewApp() *App {
 		panic("failed to initialize file database: " + err.Error())
 	}
 
-	keyring := repository.NewKeyringService()
+	keyring := repository.NewKeyringOS(repository.NewKeyringService())
 	modelRepo := repository.NewModelConfigRepository(fileDB)
 
 	// Initialize SQLite database
@@ -336,7 +336,7 @@ func getFixDashboardSchemaV004() func(*sql.Tx) error {
 }
 
 // migrateConnectionsIfNeeded migrates FileDB connections to SQLite on first run
-func (a *App) migrateConnectionsIfNeeded(fileDB *repository.FileDB, sqlRepo *repository.ConnectionSQLiteRepository, keyring *repository.KeyringService) {
+func (a *App) migrateConnectionsIfNeeded(fileDB *repository.FileDB, sqlRepo *repository.ConnectionSQLiteRepository, keyring repository.Keyring) {
 	// Check if already migrated
 	connections, _ := sqlRepo.List()
 	if len(connections) > 0 {
@@ -433,6 +433,7 @@ func (a *App) initializePreconfiguredModels(registryLoader *llm.RegistryLoader) 
 			IsPreconfigured: true,
 			IsEnabled:       true,
 			RequiresAuth:    false,
+			APIKeyURL:       entry.APIKeyURL,
 			CustomHeaders:   headersJSON,
 			CreatedAt:       time.Now(),
 			UpdatedAt:       time.Now(),
@@ -444,9 +445,18 @@ func (a *App) initializePreconfiguredModels(registryLoader *llm.RegistryLoader) 
 		for _, e := range existing {
 			if e.BaseURL == config.BaseURL && e.ModelIdentifier == config.ModelIdentifier {
 				found = true
+				updated := false
 				// Update headers if they changed in the registry
 				if e.CustomHeaders != config.CustomHeaders {
 					e.CustomHeaders = config.CustomHeaders
+					updated = true
+				}
+				// Update APIKeyURL if it changed in the registry
+				if e.APIKeyURL != config.APIKeyURL {
+					e.APIKeyURL = config.APIKeyURL
+					updated = true
+				}
+				if updated {
 					a.modelRepo.Save(e)
 				}
 				break

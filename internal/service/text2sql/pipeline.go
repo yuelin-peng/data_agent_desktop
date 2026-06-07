@@ -3,11 +3,13 @@ package text2sql
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"strings"
 	"time"
 
+	"github.com/dataagent/desktop/internal/service/llm"
 	"github.com/dataagent/desktop/internal/service/text2sql/internal/prompt"
 	"github.com/dataagent/desktop/internal/service/text2sql/pkg/events"
 )
@@ -146,7 +148,12 @@ func (p *Pipeline) Execute(ctx context.Context, sessionID string, db *sql.DB, di
 
 	if err != nil {
 		log.Printf("[Pipeline] LLM.Generate failed: %v\n", err)
-		p.emitError(sessionID, 502, "SQL generation failed", err.Error())
+		var authErr *llm.LLMAuthError
+		if errors.As(err, &authErr) {
+			p.emitError(sessionID, authErr.Code, authErr.Message, authErr.Detail)
+		} else {
+			p.emitError(sessionID, 502, "SQL generation failed", err.Error())
+		}
 		p.emitComplete(sessionID, "error", time.Since(startTime).Milliseconds())
 		p.auditLogger.LogPipelineComplete(sessionID, "error", time.Since(startTime).Milliseconds(), "")
 		return

@@ -25,6 +25,7 @@ type ModelConfigDTO struct {
 	IsPreconfigured bool              `json:"isPreconfigured"`
 	IsEnabled       bool              `json:"isEnabled"`
 	RequiresAuth    bool              `json:"requiresAuth"`
+	APIKeyURL       string            `json:"apiKeyUrl,omitempty"`
 	CustomHeaders   map[string]string `json:"customHeaders,omitempty"`
 }
 
@@ -33,7 +34,7 @@ type ModelConfigDTO struct {
 type AppModelBindings struct {
 	ctx              context.Context
 	modelRepo        *repository.ModelConfigRepository
-	keyring          *repository.KeyringService
+	keyring          repository.Keyring
 	registryLoader   *llm.RegistryLoader
 	strategyRegistry *llm.StrategyRegistry
 	llmClient        *llm.Client
@@ -44,7 +45,7 @@ type AppModelBindings struct {
 func NewAppModelBindings(
 	ctx context.Context,
 	modelRepo *repository.ModelConfigRepository,
-	keyring *repository.KeyringService,
+	keyring repository.Keyring,
 	registryLoader *llm.RegistryLoader,
 	strategyRegistry *llm.StrategyRegistry,
 	llmClient *llm.Client,
@@ -72,6 +73,7 @@ func toDTO(config *model.ModelConfiguration) *ModelConfigDTO {
 		IsPreconfigured: config.IsPreconfigured,
 		IsEnabled:       config.IsEnabled,
 		RequiresAuth:    config.RequiresAuth,
+		APIKeyURL:       config.APIKeyURL,
 	}
 	if config.CustomHeaders != "" {
 		var headers map[string]string

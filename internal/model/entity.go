@@ -116,6 +116,7 @@ type ModelConfiguration struct {
 	IsEnabled       bool
 	RequiresAuth    bool
 	APIKeyKeyringID string
+	APIKeyURL       string // Link to provider's API key registration page
 	CustomHeaders   string // JSON-encoded map of custom HTTP headers
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
@@ -127,6 +128,7 @@ type RegistryEntry struct {
 	ModelIdentifier string            `json:"model_name"`
 	Classification  string            `json:"classification"`
 	ProviderName    string            `json:"provider_name"`
+	APIKeyURL       string            `json:"api_key_url,omitempty"`
 	Notes           string            `json:"notes"`
 	Headers         map[string]string `json:"headers,omitempty"` // default HTTP headers for this endpoint
 	LastVerified    time.Time         `json:"last_verified"`

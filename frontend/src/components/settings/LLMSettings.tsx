@@ -117,6 +117,22 @@ export const LLMSettings: React.FC = () => {
             <div>
               <div className="font-medium text-gray-900">{activeModel.name}</div>
               <div className="text-sm text-gray-500">{activeModel.modelIdentifier} · {activeModel.classification}</div>
+              {activeModel.classification === 'free' && activeModel.apiKeyUrl && (
+                <div className="mt-1 text-xs">
+                  <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-green-100 text-green-700 font-medium">
+                    Free
+                  </span>
+                  {' '}
+                  <a
+                    href={activeModel.apiKeyUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-blue-600 hover:text-blue-800 hover:underline"
+                  >
+                    Get your free API key
+                  </a>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -162,6 +178,18 @@ export const LLMSettings: React.FC = () => {
                   <div className="text-xs text-gray-500">
                     {config.modelIdentifier} · {config.baseUrl || 'No URL'}
                   </div>
+                  {config.classification === 'free' && config.apiKeyUrl && (
+                    <div className="mt-1 text-xs">
+                      <a
+                        href={config.apiKeyUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-blue-600 hover:text-blue-800 hover:underline"
+                      >
+                        Get your free API key at {config.name.split(' ')[0]}
+                      </a>
+                    </div>
+                  )}
                 </div>
                 <span className={`text-xs px-2 py-0.5 rounded-full ${
                   config.classification === 'free' ? 'bg-green-100 text-green-700' :

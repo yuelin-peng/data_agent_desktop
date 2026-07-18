@@ -17,6 +17,7 @@ import (
 type Client struct {
 	httpClient *http.Client
 	sessionID  string
+	classifier ErrorClassifier
 }
 
 // ChatMessage represents a message in the OpenAI chat format
@@ -50,7 +51,8 @@ func NewClient() *Client {
 		httpClient: &http.Client{
 			Timeout: 60 * time.Second,
 		},
-		sessionID: "ses_" + uuid.New().String(),
+		sessionID:  "ses_" + uuid.New().String(),
+		classifier: NewErrorClassifier(),
 	}
 }
 
@@ -138,7 +140,19 @@ func (c *Client) SendChat(baseURL, modelIdentifier, apiKey string, messages []Ch
 	}
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("API returned status %d: %s", resp.StatusCode, string(body))
+		classification := c.classifier.Classify(resp.StatusCode, string(body))
+		switch classification {
+		case MissingCredentials:
+			return nil, NewLLMAuthError(4601, ErrMissingAPIKey.Message, fmt.Sprintf("Provider returned %d: %s", resp.StatusCode, string(body)), MissingCredentials)
+		case InvalidCredentials:
+			return nil, NewLLMAuthError(4602, ErrInvalidAPIKey.Message, fmt.Sprintf("Provider returned %d: %s", resp.StatusCode, string(body)), InvalidCredentials)
+		case RateLimited:
+			return nil, NewLLMAuthError(4603, ErrRateLimited.Message, fmt.Sprintf("Provider returned %d: %s", resp.StatusCode, string(body)), RateLimited)
+		case ProviderError:
+			return nil, NewLLMAuthError(4604, ErrProviderError.Message, fmt.Sprintf("Provider returned %d: %s", resp.StatusCode, string(body)), ProviderError)
+		default:
+			return nil, fmt.Errorf("API returned status %d: %s", resp.StatusCode, string(body))
+		}
 	}
 
 	var chatResp ChatResponse
@@ -147,7 +161,19 @@ func (c *Client) SendChat(baseURL, modelIdentifier, apiKey string, messages []Ch
 	}
 
 	if chatResp.Error != nil {
-		return nil, fmt.Errorf("API error: %s", chatResp.Error.Message)
+		classification := c.classifier.Classify(0, chatResp.Error.Message)
+		switch classification {
+		case MissingCredentials:
+			return nil, NewLLMAuthError(4601, ErrMissingAPIKey.Message, chatResp.Error.Message, MissingCredentials)
+		case InvalidCredentials:
+			return nil, NewLLMAuthError(4602, ErrInvalidAPIKey.Message, chatResp.Error.Message, InvalidCredentials)
+		case RateLimited:
+			return nil, NewLLMAuthError(4603, ErrRateLimited.Message, chatResp.Error.Message, RateLimited)
+		case ProviderError:
+			return nil, NewLLMAuthError(4604, ErrProviderError.Message, chatResp.Error.Message, ProviderError)
+		default:
+			return nil, fmt.Errorf("API error: %s", chatResp.Error.Message)
+		}
 	}
 
 	return &chatResp, nil
@@ -201,12 +227,20 @@ func (c *Client) TestEndpointWithAuth(baseURL, apiKey string, headers map[string
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode == http.StatusUnauthorized {
-		return fmt.Errorf("invalid API key")
-	}
-
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("endpoint returned status %d", resp.StatusCode)
+		classification := c.classifier.Classify(resp.StatusCode, "")
+		switch classification {
+		case MissingCredentials:
+			return NewLLMAuthError(4601, ErrMissingAPIKey.Message, fmt.Sprintf("Provider returned %d", resp.StatusCode), MissingCredentials)
+		case InvalidCredentials:
+			return NewLLMAuthError(4602, ErrInvalidAPIKey.Message, fmt.Sprintf("Provider returned %d", resp.StatusCode), InvalidCredentials)
+		case RateLimited:
+			return NewLLMAuthError(4603, ErrRateLimited.Message, fmt.Sprintf("Provider returned %d", resp.StatusCode), RateLimited)
+		case ProviderError:
+			return NewLLMAuthError(4604, ErrProviderError.Message, fmt.Sprintf("Provider returned %d", resp.StatusCode), ProviderError)
+		default:
+			return fmt.Errorf("endpoint returned status %d", resp.StatusCode)
+		}
 	}
 
 	return nil

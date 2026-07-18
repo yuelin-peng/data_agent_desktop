@@ -14,7 +14,16 @@ import (
 	"golang.org/x/crypto/pbkdf2"
 )
 
+// Keyring provides secure credential storage.
+type Keyring interface {
+	Set(key, password string) error
+	Get(key string) (string, error)
+	Delete(key string) error
+	GenerateKeyringKey(connectionID string) string
+}
+
 // KeyringService provides credential storage using local file encryption
+// with AES-256-GCM and PBKDF2 key derivation.
 type KeyringService struct {
 	serviceName string
 	dataDir     string
@@ -22,22 +31,23 @@ type KeyringService struct {
 	cache       map[string]string
 }
 
-// NewKeyringService creates a new keyring service
+// NewKeyringService creates a new keyring service.
 func NewKeyringService() *KeyringService {
-	homeDir, _ := os.UserHomeDir()
+	homeDir, err := os.UserHomeDir()
+	if err != nil {
+		homeDir = "."
+	}
 	dataDir := filepath.Join(homeDir, ".dataagent", "secrets")
-	os.MkdirAll(dataDir, 0700)
+	_ = os.MkdirAll(dataDir, 0700)
 
-	ks := &KeyringService{
+	return &KeyringService{
 		serviceName: "dataagent-desktop",
 		dataDir:     dataDir,
 		cache:       make(map[string]string),
 	}
-	ks.loadCache()
-	return ks
 }
 
-// Set stores a password
+// Set stores a password.
 func (k *KeyringService) Set(key, password string) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
@@ -46,25 +56,27 @@ func (k *KeyringService) Set(key, password string) error {
 	return k.saveToFile(key, password)
 }
 
-// Get retrieves a password
+// Get retrieves a password.
 func (k *KeyringService) Get(key string) (string, error) {
 	k.mu.RLock()
-	defer k.mu.RUnlock()
-
 	if pw, ok := k.cache[key]; ok {
+		k.mu.RUnlock()
 		return pw, nil
 	}
+	k.mu.RUnlock()
 
-	// Try loading from file
 	pw, err := k.loadFromFile(key)
 	if err != nil {
 		return "", fmt.Errorf("password not found")
 	}
+
+	k.mu.Lock()
 	k.cache[key] = pw
+	k.mu.Unlock()
 	return pw, nil
 }
 
-// Delete removes a password
+// Delete removes a password.
 func (k *KeyringService) Delete(key string) error {
 	k.mu.Lock()
 	defer k.mu.Unlock()
@@ -77,27 +89,14 @@ func (k *KeyringService) Delete(key string) error {
 	return nil
 }
 
-// IsAvailable always returns true for file-based storage
-func (k *KeyringService) IsAvailable() bool {
-	return true
-}
-
-// GenerateKeyringKey generates a unique keyring key for a connection
+// GenerateKeyringKey generates a unique keyring key for a connection.
 func (k *KeyringService) GenerateKeyringKey(connectionID string) string {
 	return fmt.Sprintf("connection_%s_password", connectionID)
 }
 
-func (k *KeyringService) loadCache() {
-	// Load all existing passwords from files
-	entries, _ := os.ReadDir(k.dataDir)
-	for _, entry := range entries {
-		if !entry.IsDir() && filepath.Ext(entry.Name()) == ".enc" {
-			key := entry.Name()[:len(entry.Name())-4]
-			if pw, err := k.loadFromFile(key); err == nil {
-				k.cache[key] = pw
-			}
-		}
-	}
+// IsAvailable always returns true for file-based storage.
+func (k *KeyringService) IsAvailable() bool {
+	return true
 }
 
 func (k *KeyringService) saveToFile(key, password string) error {
@@ -122,9 +121,16 @@ func (k *KeyringService) loadFromFile(key string) (string, error) {
 	return string(decrypted), nil
 }
 
-// Simple AES encryption for credential storage
-func encrypt(plaintext, key []byte) ([]byte, error) {
-	block, err := aes.NewCipher(deriveKey(key))
+// encrypt encrypts plaintext using AES-256-GCM with a random salt and nonce.
+// Output format: [salt(16)][nonce(n)][ciphertext+tag].
+func encrypt(plaintext, masterKey []byte) ([]byte, error) {
+	salt := make([]byte, 16)
+	if _, err := io.ReadFull(rand.Reader, salt); err != nil {
+		return nil, err
+	}
+
+	key := deriveKey(masterKey, salt)
+	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, err
 	}
@@ -139,11 +145,21 @@ func encrypt(plaintext, key []byte) ([]byte, error) {
 		return nil, err
 	}
 
-	return gcm.Seal(nonce, nonce, plaintext, nil), nil
+	ciphertext := gcm.Seal(nonce, nonce, plaintext, nil)
+	return append(salt, ciphertext...), nil
 }
 
-func decrypt(ciphertext, key []byte) ([]byte, error) {
-	block, err := aes.NewCipher(deriveKey(key))
+// decrypt decrypts ciphertext encrypted by encrypt.
+func decrypt(ciphertext, masterKey []byte) ([]byte, error) {
+	if len(ciphertext) < 16 {
+		return nil, fmt.Errorf("ciphertext too short")
+	}
+
+	salt := ciphertext[:16]
+	ciphertext = ciphertext[16:]
+
+	key := deriveKey(masterKey, salt)
+	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, err
 	}
@@ -162,8 +178,7 @@ func decrypt(ciphertext, key []byte) ([]byte, error) {
 	return gcm.Open(nil, nonce, ciphertext, nil)
 }
 
-func deriveKey(key []byte) []byte {
-	// Use PBKDF2 with SHA-256 and 100,000 iterations for secure key derivation
-	salt := sha256.Sum256(key)
-	return pbkdf2.Key(key, salt[:], 100000, 32, sha256.New)
+// deriveKey uses PBKDF2 with SHA-256 and 100,000 iterations.
+func deriveKey(masterKey, salt []byte) []byte {
+	return pbkdf2.Key(masterKey, salt, 100000, 32, sha256.New)
 }

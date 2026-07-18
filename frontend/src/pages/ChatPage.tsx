@@ -530,7 +530,13 @@ export const ChatPage: React.FC = () => {
         case 'error': {
           const errorMsg = data.payload?.message || 'Unknown error'
           const errorDetail = data.payload?.detail || ''
-          const fullError = `${errorMsg}${errorDetail ? `: ${errorDetail}` : ''}`
+          const errorCode = data.payload?.code || 0
+          // For LLM auth errors (4601-4604), show only user-friendly message; log detail for debugging
+          const isAuthError = errorCode >= 4601 && errorCode <= 4604
+          if (isAuthError && errorDetail) {
+            console.error('[Auth Error Detail]', errorDetail)
+          }
+          const fullError = isAuthError ? errorMsg : `${errorMsg}${errorDetail ? `: ${errorDetail}` : ''}`
           setIsProcessing(false)
           setCurrentError(fullError)
           currentErrorRef.current = fullError
@@ -560,7 +566,7 @@ export const ChatPage: React.FC = () => {
                 pipelineSteps: [...pipelineStepsRef.current],
                 discoveredTables: [...discoveredTablesRef.current],
                 generatedSQL: generatedSQLRef.current,
-                currentError: `${errorMsg}${errorDetail ? `: ${errorDetail}` : ''}`
+                currentError: fullError
               }
             ])
           }
@@ -816,10 +822,15 @@ export const ChatPage: React.FC = () => {
       startPolling(sessionId)
     } catch (err: any) {
       setIsProcessing(false)
-      setCurrentError(err.message)
+      const isAuthError = err.code >= 4601 && err.code <= 4604
+      if (isAuthError && err.detail) {
+        console.error('[Auth Error Detail]', err.detail)
+      }
+      const errorMessage = isAuthError ? err.message : err.message
+      setCurrentError(errorMessage)
       setMessages(prev => [
         ...prev,
-        { id: crypto.randomUUID(), role: 'system', content: `Error: ${err.message}`, createdAt: Date.now() }
+        { id: crypto.randomUUID(), role: 'system', content: `Error: ${errorMessage}`, createdAt: Date.now() }
       ])
     }
   }, [input, connectionId, isProcessing, activeSession])

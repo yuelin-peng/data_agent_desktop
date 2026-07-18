@@ -2,6 +2,7 @@ package text2sql
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"strings"
@@ -139,6 +140,12 @@ func (lg *LLMGenerator) generateFromPrompt(ctx context.Context, promptText strin
 		}
 
 		lastErr = err
+
+		// Pass through structured auth errors without wrapping
+		var authErr *llm.LLMAuthError
+		if errors.As(err, &authErr) {
+			return "", err
+		}
 
 		if !isRetryableError(err) {
 			// Non-retryable error, fail immediately

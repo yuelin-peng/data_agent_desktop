@@ -13,6 +13,7 @@
       "model_name": "llama-3.3-70b-versatile",
       "classification": "free",
       "provider_name": "Groq",
+      "api_key_url": "https://console.groq.com/keys",
       "notes": "Free tier with generous rate limits"
     },
     {
@@ -20,6 +21,7 @@
       "model_name": "deepseek-chat",
       "classification": "free",
       "provider_name": "DeepSeek",
+      "api_key_url": "https://platform.deepseek.com/api_keys",
       "notes": "New users receive trial credits"
     },
     {

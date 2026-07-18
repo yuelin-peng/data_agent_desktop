@@ -12,6 +12,7 @@ export interface ModelConfiguration {
   isPreconfigured: boolean
   isEnabled: boolean
   requiresAuth: boolean
+  apiKeyUrl?: string
   customHeaders?: Record<string, string>
 }
 

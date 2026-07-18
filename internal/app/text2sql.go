@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/dataagent/desktop/internal/model"
+	"github.com/dataagent/desktop/internal/service/llm"
 	"github.com/dataagent/desktop/internal/service/text2sql"
 )
 
@@ -61,6 +62,20 @@ func (s *SessionEventStore) MarkDone() {
 	s.done = true
 }
 
+// emitAuthError emits a structured LLM auth error to the session store
+func emitAuthError(store *SessionEventStore, sessionID string, authErr *llm.LLMAuthError) {
+	store.Append(map[string]interface{}{
+		"session_id": sessionID,
+		"event":      "error",
+		"payload": map[string]interface{}{
+			"code":    authErr.Code,
+			"message": authErr.Message,
+			"detail":  authErr.Detail,
+		},
+	})
+	store.MarkDone()
+}
+
 // Text2SqlBindings exposes Text2SQL methods to the frontend
 func (a *App) Text2SqlBindings() {}
 
@@ -104,11 +119,36 @@ func (a *App) Text2SqlExecute(sessionID, connectionID, query string) error {
 		// Retrieve API key from keyring if the model requires auth
 		if activeModel.RequiresAuth {
 			config, _ := a.modelRepo.Get(activeModel.ID)
-			if config != nil && config.APIKeyKeyringID != "" {
-				apiKey, keyErr := a.keyring.Get(config.APIKeyKeyringID)
-				if keyErr == nil {
-					cfg.LLM.APIKey = apiKey
-				}
+			if config == nil || config.APIKeyKeyringID == "" {
+				log.Printf("[Text2Sql] Missing API key for model: %s\n", activeModel.Name)
+				emitAuthError(store, sessionID, llm.NewLLMAuthError(
+					4601,
+					llm.ErrMissingAPIKey.Message,
+					fmt.Sprintf("No API key configured for model '%s'", activeModel.Name),
+					llm.MissingCredentials,
+				))
+				return nil
+			}
+			apiKey, keyErr := a.keyring.Get(config.APIKeyKeyringID)
+			if keyErr != nil || apiKey == "" {
+				log.Printf("[Text2Sql] Failed to retrieve API key for model: %s\n", activeModel.Name)
+				emitAuthError(store, sessionID, llm.NewLLMAuthError(
+					4601,
+					llm.ErrMissingAPIKey.Message,
+					fmt.Sprintf("API key not found in keyring for model '%s'", activeModel.Name),
+					llm.MissingCredentials,
+				))
+				return nil
+			}
+			cfg.LLM.APIKey = apiKey
+
+			// Pre-flight validation: lightweight ping to verify key validity
+			validator := llm.NewAuthValidator(a.keyring)
+			result := validator.Validate(activeModel.BaseURL, config.APIKeyKeyringID, activeModel.CustomHeaders)
+			if !result.Valid && result.Error != nil {
+				log.Printf("[Text2Sql] Pre-flight validation failed for model: %s - %s\n", activeModel.Name, result.Error.Message)
+				emitAuthError(store, sessionID, result.Error)
+				return nil
 			}
 		}
 		log.Printf("[Text2Sql] Using model: %s (%s) at %s\n", activeModel.Name, activeModel.ModelIdentifier, activeModel.BaseURL)

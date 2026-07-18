@@ -2,12 +2,12 @@
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan:
 
-- Implementation Plan: `specs/013-chat-dashboard-integration/plan.md`
-- Feature Specification: `specs/013-chat-dashboard-integration/spec.md`
-- Data Model: `specs/013-chat-dashboard-integration/data-model.md`
-- Research: `specs/013-chat-dashboard-integration/research.md`
-- Quickstart: `specs/013-chat-dashboard-integration/quickstart.md`
-- Contracts: `specs/013-chat-dashboard-integration/contracts/`
+- Implementation Plan: `specs/016-fix-free-llm-auth/plan.md`
+- Feature Specification: `specs/016-fix-free-llm-auth/spec.md`
+- Data Model: `specs/016-fix-free-llm-auth/data-model.md`
+- Research: `specs/016-fix-free-llm-auth/research.md`
+- Quickstart: `specs/016-fix-free-llm-auth/quickstart.md`
+- Contracts: `specs/016-fix-free-llm-auth/contracts/`
 <!-- SPECKIT END -->
 
 ## Patterns & Conventions (Updated 2026-05-24)
@@ -49,5 +49,12 @@ shell commands, and other important information, read the current plan:
 ### Error Handling
 - All new Wails bindings return structured errors: `{code, message, detail}`
 - New error codes in 4500-4599 range for chat/storage operations
+- New error codes in 4600-4699 range for LLM auth operations
+  - `4601` — Missing LLM API key (pre-flight validation)
+  - `4602` — Invalid LLM API key (provider rejected credentials)
+  - `4603` — LLM rate limit exceeded (free-tier quota)
+  - `4604` — LLM provider error (5xx or unclassified)
+- Auth validation: `AuthValidator` in `internal/service/llm/` checks keyring presence + lightweight provider ping
+- Error classification: `ErrorClassifier` maps HTTP status codes and provider-specific strings to actionable categories
 - Disk-full detection with graceful degradation
 - SQLite corruption detection with automatic backup and recovery
